@@ -14,9 +14,9 @@
 
 """Build macros for generator operator tests with different evaluation backends."""
 
-load("@rules_python//python:defs.bzl", "py_library", "py_test")
-
 load("//arolla/codegen:utils.bzl", "bash_escape")
+
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
 
 def arolla_operator_test_with_specified_eval_fn(
         name,
