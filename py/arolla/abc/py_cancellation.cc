@@ -17,6 +17,7 @@
 #include <Python.h>
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <utility>
 
@@ -25,9 +26,17 @@
 #include "absl/status/status.h"
 #include "absl/strings/string_view.h"
 #include "arolla/util/cancellation.h"
+#include "arolla/util/refcount_ptr.h"
 #include "py/arolla/py_utils/py_cancellation_controller.h"
 #include "py/arolla/py_utils/py_object_bridge.h"
 #include "py/arolla/py_utils/py_utils.h"
+
+// Py_BEGIN_CRITICAL_SECTION is available in Python 3.13+.
+// Earlier versions do not support free threading and rely on the GIL.
+#if PY_VERSION_HEX < 0x030d0000
+#define Py_BEGIN_CRITICAL_SECTION(op) {
+#define Py_END_CRITICAL_SECTION() }
+#endif
 
 namespace arolla::python {
 namespace {
@@ -38,7 +47,7 @@ extern PyTypeObject PyCancellationContextSubscription_Type;
 
 extern bool Init();
 extern PyObject* PyCancellationContextSubscription_new(
-    CancellationContext::Subscription subscription);
+    CancellationContext& cancellation_context, PyObject* py_callback);
 
 // CancellationContext representation for python.
 struct PyCancellationContextObject final {
@@ -153,22 +162,8 @@ PyObject* PyCancellationContext_subscribe(PyObject* self,
         "got callback: %s",
         Py_TYPE(py_callback)->tp_name);
   }
-  auto callback =
-      [holder = PyObjectHolder(PyObjectPtr::NewRef(py_callback))]() mutable {
-        std::move(holder).DispatchAction([](const PyObjectPtr& py_cb) {
-          auto py_result = PyObjectPtr::Own(PyObject_CallNoArgs(py_cb.get()));
-          if (py_result == nullptr) {
-            PyErr_Clear();
-            if (PyErr_WarnEx(PyExc_RuntimeWarning,
-                             "unhandled exception in callback", 0) < 0) {
-              PyErr_Clear();
-            }
-          }
-        });
-      };
   return PyCancellationContextSubscription_new(
-      PyCancellationContext_fields(self).cancellation_context->Subscribe(
-          std::move(callback)));
+      *PyCancellationContext_fields(self).cancellation_context, py_callback);
 }
 
 PyMethodDef kPyCancellationContext_methods[] = {
@@ -202,7 +197,17 @@ PyMethodDef kPyCancellationContext_methods[] = {
         METH_O,
         ("subscribe($self, callback, /)\n"
          "--\n\n"
-         "Subscribes a callback to be invoked when the context is cancelled."),
+         "Subscribes a callback to be invoked when the context is "
+         "cancelled.\n\n"
+         "The callback stays subscribed until `unsubscribe()` is called or\n"
+         "the returned subscription object is destroyed. If the context is\n"
+         "already cancelled, the callback is invoked immediately.\n\n"
+         "NOTE: Unlike in C++, unsubscribing (or destroying the subscription)\n"
+         "during cancellation may prevent the callback from being invoked,\n"
+         "e.g., if another callback unsubscribes it.\n\n"
+         "Example:\n"
+         "  with cancellation_context.subscribe(callback):\n"
+         "    ..."),
     },
     {nullptr} /* sentinel */
 };
@@ -236,14 +241,68 @@ PyTypeObject PyCancellationContext_Type = {
     .tp_new = PyCancellationContext_new,
 };
 
-// CancellationContext.Subscription representation for python.
+// Shared state between `arolla.abc.CancellationContext.Subscription` and
+// the C++ cancellation callback.
 //
-// To make the subscription mechanism more pythonic, we inverse the semantic of
-// the subscription object, so that the subscription remains active unless
-// the user explicitly unsubscribes.
+// The Python callback is owned by the subscription object, allowing Python's
+// cyclic garbage collector to break reference cycles (e.g., when the callback
+// is a bound method of an object that owns the subscription).
+//
+// Invariants:
+//  * `py_callback` (if not null) is logically owned by the subscription
+//    and must be reported in `tp_traverse`.
+//  * `py_callback` is only modified by Python-attached threads, ensuring
+//    it remains stable during garbage collection.
+struct SubscriptionState final : RefcountedBase {
+  explicit SubscriptionState(PyObject* absl_nonnull py_callback) noexcept
+      : py_callback(py_callback) {}
+
+  ~SubscriptionState() noexcept {
+    DCHECK(py_callback.load(std::memory_order_relaxed) == nullptr);
+  }
+
+  // Takes the callback; returns nullptr if it has already been taken.
+  PyObjectPtr absl_nullable StealPyCallback() noexcept {
+    DCheckPyGIL();
+    return PyObjectPtr::Own(
+        py_callback.exchange(nullptr, std::memory_order_acq_rel));
+  }
+
+  std::atomic<PyObject*> py_callback;
+};
+
+// Dispatches the callback, unless it has been unsubscribed.
+//
+// NOTE: This differs from C++ `CancellationContext::Subscription`. If
+// the cancellation has been triggered, but the subscription object is
+// destroyed (or unsubscribed) before the callback runs, the callback is not
+// invoked. This is because the callback is taken from the shared state only
+// by threads attached to the Python interpreter. Taking it on the cancelling
+// thread instead could race with the garbage collector and let the callback
+// observe objects that the garbage collector has already partially cleared.
+void DispatchSubscriptionCallback(
+    RefcountPtr<SubscriptionState> absl_nonnull state) {
+  py_object_bridge::DispatchAction([state = std::move(state)] {
+    auto py_callback = state->StealPyCallback();
+    if (py_callback == nullptr) {
+      return;
+    }
+    auto py_result = PyObjectPtr::Own(PyObject_CallNoArgs(py_callback.get()));
+    if (py_result == nullptr) {
+      PyErr_Clear();
+      if (PyErr_WarnEx(PyExc_RuntimeWarning, "unhandled exception in callback",
+                       0) < 0) {
+        PyErr_Clear();
+      }
+    }
+  });
+}
+
+// CancellationContext.Subscription representation for python.
 struct PyCancellationContextSubscriptionObject final {
   struct Fields {
     CancellationContext::Subscription subscription;
+    RefcountPtr<SubscriptionState> absl_nonnull state;
   };
   PyObject_HEAD;
   union {  // Constructed and destroyed manually.
@@ -259,31 +318,64 @@ PyCancellationContextSubscription_fields(PyObject* self) {
 }
 
 PyObject* PyCancellationContextSubscription_new(
-    CancellationContext::Subscription subscription) {
+    CancellationContext& cancellation_context, PyObject* py_callback) {
   if (!Init()) {
     return nullptr;
   }
-  PyObject* self = PyCancellationContextSubscription_Type.tp_alloc(
-      &PyCancellationContextSubscription_Type, 0);
+  PyObject* self = reinterpret_cast<PyObject*>(
+      PyObject_GC_New(PyCancellationContextSubscriptionObject,
+                      &PyCancellationContextSubscription_Type));
   if (self == nullptr) {
     return nullptr;
   }
+  auto state = RefcountPtr<SubscriptionState>::Make(Py_NewRef(py_callback));
+  // NOTE: If the context is already cancelled, `Subscribe()` will invoke
+  // the callback inline.
+  auto subscription = cancellation_context.Subscribe(
+      [state]() mutable { DispatchSubscriptionCallback(std::move(state)); });
   new (&PyCancellationContextSubscription_fields(self))
-      PyCancellationContextSubscriptionObject::Fields{std::move(subscription)};
+      PyCancellationContextSubscriptionObject::Fields{std::move(subscription),
+                                                      std::move(state)};
+  PyObject_GC_Track(self);
   return self;
 }
 
-void PyCancellationContextSubscription_dealloc(PyObject* self) {
+// Unsubscribes the callback and releases it.
+void PyCancellationContextSubscription_Unsubscribe(PyObject* self) {
   auto& fields = PyCancellationContextSubscription_fields(self);
-  std::move(fields.subscription).Detach();
-  std::destroy_at(&fields);
+  auto removed_py_callback = fields.state->StealPyCallback();
+  CancellationContext::Subscription removed_subscription;
+  {
+    Py_BEGIN_CRITICAL_SECTION(self);
+    removed_subscription = std::move(fields.subscription);
+    Py_END_CRITICAL_SECTION();
+  }
+}
+
+int PyCancellationContextSubscription_traverse(PyObject* self, visitproc visit,
+                                               void* arg) {
+  PyObject* py_callback =
+      PyCancellationContextSubscription_fields(self).state->py_callback.load(
+          std::memory_order_relaxed);
+  Py_VISIT(py_callback);
+  return 0;
+}
+
+int PyCancellationContextSubscription_clear(PyObject* self) {
+  PyCancellationContextSubscription_Unsubscribe(self);
+  return 0;
+}
+
+void PyCancellationContextSubscription_dealloc(PyObject* self) {
+  PyObject_GC_UnTrack(self);
+  PyCancellationContextSubscription_Unsubscribe(self);
+  std::destroy_at(&PyCancellationContextSubscription_fields(self));
   Py_TYPE(self)->tp_free(self);
 }
 
 PyObject* PyCancellationContextSubscription_unsubscribe(PyObject* self,
                                                         PyObject* /*py_arg*/) {
-  PyCancellationContextSubscription_fields(self).subscription =
-      CancellationContext::Subscription();
+  PyCancellationContextSubscription_Unsubscribe(self);
   Py_RETURN_NONE;
 }
 
@@ -330,12 +422,21 @@ PyTypeObject PyCancellationContextSubscription_Type = {
     .tp_name = "arolla.abc.CancellationContext.Subscription",
     .tp_basicsize = sizeof(PyCancellationContextSubscriptionObject),
     .tp_dealloc = PyCancellationContextSubscription_dealloc,
-    .tp_flags = Py_TPFLAGS_DEFAULT,
+    .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
     .tp_doc = ("Subscription to a cancellation context.\n\n"
+               "The callback stays subscribed until `unsubscribe()` is\n"
+               "called or the subscription object is destroyed.\n\n"
+               "NOTE: Unlike in C++, unsubscribing (or destroying\n"
+               "the subscription) during cancellation may prevent\n"
+               "the callback from being invoked, e.g., if another\n"
+               "callback unsubscribes it.\n\n"
                "Example:\n"
                "  with cancellation_context.subscribe(callback):\n"
                "    ..."),
+    .tp_traverse = PyCancellationContextSubscription_traverse,
+    .tp_clear = PyCancellationContextSubscription_clear,
     .tp_methods = kPyCancellationContextSubscription_methods,
+    .tp_free = PyObject_GC_Del,
 };
 
 bool Init() {
@@ -519,7 +620,7 @@ const PyMethodDef kDefPyCancelled = {
     ("cancelled()\n"
      "--\n\n"
      "Returns `True` if the current cancellation context is cancelled.\n\n"
-     "Note: If you use this function within a performance-critical loop,\n"
+     "NOTE: If you use this function within a performance-critical loop,\n"
      "consider storing it in a local variable:\n\n"
      "  cancelled = arolla.abc.cancelled\n"
      "  while ... and not cancelled():\n"
@@ -542,7 +643,7 @@ const PyMethodDef kDefPyRaiseIfCancelled = {
     ("raise_if_cancelled()\n"
      "--\n\n"
      "Raises an exception if the current cancellation context is cancelled.\n\n"
-     "Note: If you use this function within a performance-critical loop,\n"
+     "NOTE: If you use this function within a performance-critical loop,\n"
      "consider storing it in a local variable:\n\n"
      "  raise_if_cancelled = arolla.abc.raise_if_cancelled\n"
      "  while ...:\n"

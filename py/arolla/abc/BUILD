@@ -285,6 +285,7 @@ py_test(
     srcs = ["cancellation_test.py"],
     deps = [
         ":lib",
+        ":testing_clib",
         "//py:python_path",
         "@com_google_absl_py//absl/testing:absltest",
     ],

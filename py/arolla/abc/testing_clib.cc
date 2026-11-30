@@ -38,6 +38,7 @@
 #include "arolla/util/fingerprint.h"
 #include "arolla/util/status.h"
 #include "arolla/util/text.h"
+#include "py/arolla/abc/py_cancellation.h"
 #include "py/arolla/abc/py_signature.h"
 #include "py/arolla/abc/pybind11_utils.h"
 #include "py/arolla/py_utils/py_utils.h"
@@ -182,6 +183,16 @@ PYBIND11_MODULE(testing_clib, m) {
                                             .line_text = "x = y + 1"});
     SetPyErrFromStatus(error);
     throw pybind11::error_already_set();
+  });
+
+  m.def("cancel_without_gil", [](py::handle py_cancellation_context) {
+    auto cancellation_context =
+        UnwrapPyCancellationContext(py_cancellation_context.ptr());
+    if (cancellation_context == nullptr) {
+      throw py::error_already_set();
+    }
+    ReleasePyGIL guard;
+    cancellation_context->Cancel();
   });
 }
 

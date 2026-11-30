@@ -22,9 +22,11 @@ import sys
 import threading
 import time
 import types
+import weakref
 
 from absl.testing import absltest
 from arolla.abc import cancellation
+from arolla.abc import testing_clib
 
 
 class CancellationTest(absltest.TestCase):
@@ -142,11 +144,13 @@ class CancellationTest(absltest.TestCase):
         called.set()
 
     cancellation_context = cancellation.CancellationContext()
-    cancellation_context.subscribe(cb)
-    cancellation_context.subscribe(cb)
-    cancellation_context.subscribe(cb)
-    self.assertFalse(called.is_set())
-    cancellation_context.cancel()
+    with (
+        cancellation_context.subscribe(cb),
+        cancellation_context.subscribe(cb),
+        cancellation_context.subscribe(cb),
+    ):
+      self.assertFalse(called.is_set())
+      cancellation_context.cancel()
     self.assertTrue(called.wait(timeout=1.0))
     self.assertEqual(count, 3)
 
@@ -159,11 +163,12 @@ class CancellationTest(absltest.TestCase):
 
     with self.subTest('cancel'):
       cancellation_context = cancellation.CancellationContext()
-      cancellation_context.subscribe(cb)
+      sub = cancellation_context.subscribe(cb)
       self.assertGreater(sys.getrefcount(cb), initial_refcount)
       cancellation_context.cancel()
       gc.collect()
       self.assertEqual(sys.getrefcount(cb), initial_refcount)
+      del sub
 
     with self.subTest('unsubscribe'):
       cancellation_context = cancellation.CancellationContext()
@@ -173,13 +178,191 @@ class CancellationTest(absltest.TestCase):
       gc.collect()
       self.assertEqual(sys.getrefcount(cb), initial_refcount)
 
-    with self.subTest('destroy_context'):
+    with self.subTest('destroy_subscription'):
       cancellation_context = cancellation.CancellationContext()
-      cancellation_context.subscribe(cb)
+      sub = cancellation_context.subscribe(cb)
       self.assertGreater(sys.getrefcount(cb), initial_refcount)
-      del cancellation_context
+      del sub
       gc.collect()
       self.assertEqual(sys.getrefcount(cb), initial_refcount)
+
+    with self.subTest('destroy_context'):
+      cancellation_context = cancellation.CancellationContext()
+      sub = cancellation_context.subscribe(cb)
+      del cancellation_context
+      gc.collect()
+      self.assertGreater(sys.getrefcount(cb), initial_refcount)
+      del sub
+      self.assertEqual(sys.getrefcount(cb), initial_refcount)
+
+  def test_cancellation_context_subscribe_discarded_subscription(self):
+    called = threading.Event()
+    cancellation_context = cancellation.CancellationContext()
+    cancellation_context.subscribe(called.set)
+    gc.collect()
+    cancellation_context.cancel()
+    self.assertFalse(called.wait(timeout=0.1))
+
+  def test_cancellation_context_subscription_gc_referents(self):
+    def cb():
+      pass
+
+    with self.subTest('unsubscribe'):
+      cancellation_context = cancellation.CancellationContext()
+      sub = cancellation_context.subscribe(cb)
+      self.assertIn(cb, gc.get_referents(sub))
+      sub.unsubscribe()
+      self.assertNotIn(cb, gc.get_referents(sub))
+
+    with self.subTest('cancel'):
+      cancellation_context = cancellation.CancellationContext()
+      sub = cancellation_context.subscribe(cb)
+      self.assertIn(cb, gc.get_referents(sub))
+      cancellation_context.cancel()
+      self.assertNotIn(cb, gc.get_referents(sub))
+
+  def test_cancellation_context_subscription_reference_cycle(self):
+    class Task:
+
+      def __init__(self):
+        self.cancellation_context = cancellation.CancellationContext()
+        self.on_cancel_called = threading.Event()
+        self.subscription = self.cancellation_context.subscribe(self.on_cancel)
+
+      def on_cancel(self):
+        self.on_cancel_called.set()
+
+    with self.subTest('basic'):
+      task_ref = weakref.ref(Task())
+      gc.collect()
+      self.assertIsNone(task_ref())
+
+    with self.subTest('cancel'):
+      task = Task()
+      gc.collect()
+      task.cancellation_context.cancel()
+      self.assertTrue(task.on_cancel_called.is_set())
+
+    with self.subTest('task_destroyed_before_cancel'):
+      task = Task()
+      cancellation_context = task.cancellation_context
+      on_cancel_called = task.on_cancel_called
+      task_ref = weakref.ref(task)
+      del task
+      gc.collect()
+      self.assertIsNone(task_ref())
+      cancellation_context.cancel()
+      self.assertFalse(on_cancel_called.is_set())
+
+  def test_cancellation_context_subscription_unsubscribe_in_callback(self):
+    called = threading.Event()
+    cancellation_context = cancellation.CancellationContext()
+
+    def cb():
+      sub.unsubscribe()
+      called.set()
+
+    sub = cancellation_context.subscribe(cb)
+    cancellation_context.cancel()
+    self.assertTrue(called.is_set())
+
+  def test_cancellation_context_subscription_unsubscribed_by_another_callback(
+      self,
+  ):
+    # Unlike in C++, unsubscribing during cancellation prevents the other
+    # callback from being invoked.
+    calls = []
+    cancellation_context = cancellation.CancellationContext()
+
+    def cb1():
+      calls.append(1)
+      sub2.unsubscribe()
+
+    def cb2():
+      calls.append(2)
+      sub1.unsubscribe()
+
+    sub1 = cancellation_context.subscribe(cb1)
+    sub2 = cancellation_context.subscribe(cb2)
+    cancellation_context.cancel()
+    self.assertLen(calls, 1)
+
+  def test_cancellation_context_subscription_cancel_without_gil(self):
+    thread = None
+    called = threading.Event()
+
+    def cb():
+      nonlocal thread
+      thread = threading.current_thread()
+      called.set()
+
+    cancellation_context = cancellation.CancellationContext()
+    with cancellation_context.subscribe(cb):
+      testing_clib.cancel_without_gil(cancellation_context)
+      self.assertTrue(called.wait(timeout=1.0))
+    # The callback was dispatched to the bridge worker.
+    self.assertIsNot(thread, threading.current_thread())
+
+  def test_cancellation_context_subscription_cancel_without_gil_races_with_gc(
+      self,
+  ):
+    partially_cleared_count = 0
+
+    class Task:
+
+      def __init__(self, cancellation_context):
+        self.alive = True
+        self.subscription = cancellation_context.subscribe(self.on_cancel)
+
+      def on_cancel(self):
+        nonlocal partially_cleared_count
+        # The callback must never observe an object that the garbage
+        # collector has started clearing.
+        if not hasattr(self, 'alive'):
+          partially_cleared_count += 1
+
+    task_refs = []
+    for _ in range(100):
+      cancellation_context = cancellation.CancellationContext()
+      # Unreachable cycles: task -> subscription -> task.on_cancel.
+      task_refs.extend(
+          weakref.ref(Task(cancellation_context)) for _ in range(10)
+      )
+      thread = threading.Thread(
+          target=testing_clib.cancel_without_gil, args=(cancellation_context,)
+      )
+      thread.start()
+      gc.collect()
+      thread.join()
+    # Wait until the bridge worker has run all previously queued actions.
+    flushed = threading.Event()
+    cancellation_context = cancellation.CancellationContext()
+    with cancellation_context.subscribe(flushed.set):
+      testing_clib.cancel_without_gil(cancellation_context)
+      self.assertTrue(flushed.wait(timeout=1.0))
+    gc.collect()
+    self.assertTrue(all(task_ref() is None for task_ref in task_refs))
+    self.assertEqual(partially_cleared_count, 0)
+
+  def test_cancellation_context_subscription_destroyed_in_callback(self):
+    def run_test(cancel_fn):
+      called = threading.Event()
+      cancellation_context = cancellation.CancellationContext()
+
+      def cb():
+        nonlocal sub
+        del sub
+        gc.collect()
+        called.set()
+
+      sub = cancellation_context.subscribe(cb)
+      cancel_fn(cancellation_context)
+      self.assertTrue(called.wait(timeout=1.0))
+
+    with self.subTest('cancel'):
+      run_test(lambda ctx: ctx.cancel())
+    with self.subTest('cancel_without_gil'):
+      run_test(testing_clib.cancel_without_gil)
 
   def test_cancellation_context_subscribe_unsubscribe(self):
     called = threading.Event()
@@ -225,10 +408,12 @@ class CancellationTest(absltest.TestCase):
     with self.subTest('on_cancel'):
       called = threading.Event()
       cancellation_context = cancellation.CancellationContext()
-      cancellation_context.subscribe(called.set)
-      cancellation_context.subscribe(bad_cb)
-      with self.assertWarnsRegex(
-          RuntimeWarning, re.escape('unhandled exception in callback')
+      with (
+          cancellation_context.subscribe(called.set),
+          cancellation_context.subscribe(bad_cb),
+          self.assertWarnsRegex(
+              RuntimeWarning, re.escape('unhandled exception in callback')
+          ),
       ):
         cancellation_context.cancel()
       self.assertTrue(called.wait(timeout=1.0))

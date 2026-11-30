@@ -172,6 +172,14 @@ from arolla.abc import utils
 #     subscribe(callback, /)
 #       Subscribes a callback to be invoked when the context is cancelled.
 #
+#       The callback stays subscribed until `unsubscribe()` is called or
+#       the returned subscription object is destroyed. If the context is
+#       already cancelled, the callback is invoked immediately.
+#
+#       NOTE: Unlike in C++, unsubscribing (or destroying the subscription)
+#       during cancellation may prevent the callback from being invoked,
+#       e.g., if another callback unsubscribes it.
+#
 # (implementation: py/arolla/abc/py_cancellation.cc)
 #
 CancellationContext = clib.CancellationContext
@@ -199,7 +207,7 @@ current_cancellation_context = clib.current_cancellation_context
 
 # Returns `True` if the current cancellation context is cancelled.
 #
-# Note: If you use this function within a performance-critical loop,
+# NOTE: If you use this function within a performance-critical loop,
 # consider storing it in a local variable:
 #
 #   cancelled = arolla.abc.cancelled
@@ -209,7 +217,7 @@ cancelled = clib.cancelled
 
 # Raises an exception if the current cancellation context is cancelled.
 #
-# Note: If you use this function within a performance-critical loop,
+# NOTE: If you use this function within a performance-critical loop,
 # consider storing it in a local variable:
 #
 #   raise_if_cancelled = arolla.abc.raise_if_cancelled
@@ -282,8 +290,9 @@ def subscribe_to_cancellation(
       cancelled.
 
   Returns:
-    A subscription object that can be used to unsubscribe the callback, or
-    used as a context manager to unsubscribe on exit.
+    A subscription object. The callback remains subscribed while this object
+    is alive; it can be used to unsubscribe the callback, or as a context
+    manager to unsubscribe on exit.
   """
   if not callable(callback):
     raise TypeError(
@@ -336,7 +345,7 @@ def _ipython_events_pre_run_cell_hook():
     # for SIGINT; thus our custom handing would be redundant.
     return
   if previous_int_handler is not signal.default_int_handler:
-    # Note: We have not seen this in practice yet.
+    # NOTE: We have not seen this in practice yet.
     if previous_int_handler is None:
       # According to the documentation, `None` indicates that the previous
       # signal handler was not installed by Python, and therefore we would
