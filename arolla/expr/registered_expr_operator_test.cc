@@ -15,6 +15,8 @@
 #include "arolla/expr/registered_expr_operator.h"
 
 #include <memory>
+#include <string>
+#include <thread>  // NOLINT(build/c++11)
 #include <utility>
 #include <vector>
 
@@ -27,6 +29,8 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/string_view.h"
+#include "absl/synchronization/barrier.h"
+#include "absl/synchronization/notification.h"
 #include "absl/types/span.h"
 #include "arolla/expr/expr.h"
 #include "arolla/expr/expr_attributes.h"
@@ -314,6 +318,69 @@ TEST(RegisteredOperatorTest, LongDependencyChain) {
   EXPECT_THAT(
       ToLowerNode(ExprNode::UnsafeMakeOperatorNode(std::move(reg_op), {}, {})),
       IsOk());
+}
+
+TEST(RegisteredOperatorTest, ConcurrentLookupAndModification) {
+  ExprOperatorRegistry registry;
+  const ExprOperatorPtr stable_op = MockExprOperator::MakeStrict();
+  const ExprOperatorPtr churn_op = MockExprOperator::MakeStrict();
+  ASSERT_OK_AND_ASSIGN(auto stable_reg_op,
+                       registry.Register("concurrent.stable_op", stable_op));
+  ASSERT_OK_AND_ASSIGN(auto churn_reg_op,
+                       registry.Register("concurrent.churn_op", churn_op));
+
+  constexpr int kNumReaderThreads = 4;
+  constexpr int kNumRacedOps = 16;
+  constexpr int kWriterIterations = 50;
+  absl::Barrier start_barrier(kNumReaderThreads);
+  absl::Barrier churn_barrier(kNumReaderThreads + 1);
+  absl::Notification done;
+
+  std::vector<std::thread> readers;
+  readers.reserve(kNumReaderThreads);
+  for (int t = 0; t < kNumReaderThreads; ++t) {
+    readers.emplace_back([&] {
+      start_barrier.Block();
+      // Race on new names to cover LookupOrCreateRecordSingleton's lock path.
+      for (int i = 0; i < kNumRacedOps; ++i) {
+        const std::string name = absl::StrFormat("concurrent.raced.op_%d", i);
+        EXPECT_EQ(registry.AcquireOperatorImplementationFn(name)(), nullptr);
+        EXPECT_EQ(registry.AcquireRevisionIdFn(name)(), 0);
+      }
+      churn_barrier.Block();
+      do {
+        EXPECT_THAT(stable_reg_op->GetImplementation(),
+                    IsOkAndHolds(stable_op));
+        EXPECT_EQ(registry.LookupOperatorOrNull("concurrent.stable_op"),
+                  stable_reg_op);
+        EXPECT_EQ(
+            registry.AcquireOperatorImplementationFn("concurrent.stable_op")(),
+            stable_op);
+        if (auto impl = churn_reg_op->GetImplementation(); impl.ok()) {
+          EXPECT_EQ(*impl, churn_op);
+        } else {
+          EXPECT_THAT(impl.status(), StatusIs(absl::StatusCode::kNotFound));
+        }
+        auto lookup = registry.LookupOperatorOrNull("concurrent.churn_op");
+        EXPECT_TRUE(lookup == nullptr || lookup == churn_reg_op);
+        EXPECT_THAT(registry.ListRegisteredOperators(),
+                    Contains("concurrent.stable_op"));
+      } while (!done.HasBeenNotified());
+    });
+  }
+
+  churn_barrier.Block();
+  for (int i = 0; i < kWriterIterations; ++i) {
+    registry.UnsafeUnregister("concurrent.churn_op");
+    EXPECT_THAT(registry.Register("concurrent.churn_op", churn_op), IsOk());
+    EXPECT_THAT(registry.Register(
+                    absl::StrFormat("concurrent.dynamic.op_%d", i), stable_op),
+                IsOk());
+  }
+  done.Notify();
+  for (auto& reader : readers) {
+    reader.join();
+  }
 }
 
 absl::StatusOr<ExprOperatorPtr> GetChainOp(int n) {

@@ -333,7 +333,7 @@ RegisteredOperatorPtr absl_nullable ExprOperatorRegistry::LookupOperatorOrNull(
     return nullptr;
   }
   {
-    absl::MutexLock lock(record_singleton->mx);
+    absl::ReaderMutexLock lock(record_singleton->mx);
     if (record_singleton->operator_implementation == nullptr) [[unlikely]] {
       return nullptr;
     }
@@ -343,7 +343,7 @@ RegisteredOperatorPtr absl_nullable ExprOperatorRegistry::LookupOperatorOrNull(
 
 std::vector<absl::string_view> ExprOperatorRegistry::ListRegisteredOperators()
     const {
-  absl::MutexLock lock(mx_);
+  absl::ReaderMutexLock lock(mx_);
   return registered_operators_;
 }
 
@@ -365,15 +365,17 @@ ExprOperatorRegistry::Record::Record(absl::string_view name)
 
 ExprOperatorRegistry::Record&
 ExprOperatorRegistry::LookupOrCreateRecordSingleton(absl::string_view name) {
-  absl::MutexLock lock(mx_);
-  // Lookup for the record.
-  auto it = registry_.find(name);
-  if (it != registry_.end()) [[likely]] {
-    return *it->second;
+  if (auto* record = LookupRecordSingleton(name)) {
+    return *record;
   }
   if (!IsQualifiedIdentifier(name)) {
     static absl::NoDestructor<Record> kStub("!bad name!");
     return *kStub;  // Do not allocate record for inappropriate name.
+  }
+  absl::MutexLock lock(mx_);
+  auto it = registry_.find(name);
+  if (it != registry_.end()) {
+    return *it->second;
   }
   // Create the record.
   auto record = std::make_unique<Record>(name);
@@ -400,7 +402,7 @@ ExprOperatorRegistry::LookupOrCreateRecordSingleton(absl::string_view name) {
 
 ExprOperatorRegistry::Record* absl_nullable
 ExprOperatorRegistry::LookupRecordSingleton(absl::string_view name) const {
-  absl::MutexLock lock(mx_);
+  absl::ReaderMutexLock lock(mx_);
   auto it = registry_.find(name);
   if (it != registry_.end()) {
     return it->second.get();

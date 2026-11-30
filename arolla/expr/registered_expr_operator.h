@@ -200,7 +200,7 @@ class ExprOperatorRegistry::OperatorImplementationFn {
   explicit OperatorImplementationFn(const Record& record_singleton)
       : record_singleton_(record_singleton) {}
   ExprOperatorPtr absl_nullable operator()() const {
-    absl::MutexLock lock(record_singleton_.mx);
+    absl::ReaderMutexLock lock(record_singleton_.mx);
     return record_singleton_.operator_implementation;
   }
 
