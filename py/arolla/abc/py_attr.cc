@@ -117,6 +117,7 @@ PyObject* PyAttr_new(PyTypeObject* /*subtype*/, PyObject* args,
 void PyAttr_dealloc(PyObject* self) {
   auto* self_attr = reinterpret_cast<PyAttrObject*>(self);
   if (!self_attr->fields.qvalue.has_value() ||
+      UnsafeResetIfNotUnique(*self_attr->fields.qvalue) ||
       self_attr->fields.qtype->is_trivially_copyable()) {
     std::destroy_at(&self_attr->fields);
   } else {

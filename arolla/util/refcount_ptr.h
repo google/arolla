@@ -43,6 +43,12 @@ class RefcountedBase {
 
   template <typename T>
   friend RefcountPtr<T> UnsafeTryMakeRefcountPtr(T* ptr) noexcept;
+
+  template <typename T>
+  friend bool UnsafeIsUnique(const RefcountPtr<T>& ptr) noexcept;
+
+  template <typename T>
+  friend bool UnsafeResetIfNotUnique(RefcountPtr<T>& ptr) noexcept;
 };
 
 // A smart-pointer designed for objects that inherit from RefcountedBase.
@@ -204,6 +210,9 @@ class ABSL_NULLABILITY_COMPATIBLE ABSL_ATTRIBUTE_TRIVIAL_ABI RefcountPtr {
   template <typename U, typename V>
   friend RefcountPtr<U> dynamic_pointer_cast(RefcountPtr<V>&& ptr) noexcept;
 
+  template <typename U>
+  friend bool UnsafeResetIfNotUnique(RefcountPtr<U>& ptr) noexcept;
+
   // Initializes the current instance without increasing the reference count.
   explicit constexpr RefcountPtr(T* ptr) noexcept : ptr_(ptr) {}
 
@@ -258,6 +267,35 @@ template <typename T>
     return RefcountPtr<T>::Own(std::unique_ptr<T>(ptr));
   }
   return nullptr;
+}
+
+// Returns true if `ptr` is non-null and its reference count is currently 1.
+//
+// IMPORTANT: Marked "unsafe" because in concurrent code a `false` result can
+// become stale if other threads drop their references concurrently, and
+// a `true` result can still race with `UnsafeTryMakeRefcountPtr`. Intended for
+// advisory performance heuristics rather than synchronisation invariants.
+template <typename T>
+[[nodiscard]] bool UnsafeIsUnique(const RefcountPtr<T>& ptr) noexcept {
+  return ptr != nullptr && ptr.get()->refcount_.is_unique();
+}
+
+// Resets `ptr` to nullptr if doing so does not lead to destroying the pointee
+// (i.e. other references exist, or `ptr` is already nullptr). Returns true if
+// `ptr` was reset; otherwise leaves `ptr` unchanged and returns false.
+//
+// IMPORTANT: This function is marked "unsafe" because it is a low-level
+// primitive not intended for general use.
+template <typename T>
+[[nodiscard]] bool UnsafeResetIfNotUnique(RefcountPtr<T>& ptr) noexcept {
+  if (ptr.ptr_ == nullptr) {
+    return true;
+  }
+  if (ptr.ptr_->refcount_.decrement_if_not_unique()) {
+    ptr.ptr_ = nullptr;
+    return true;
+  }
+  return false;
 }
 
 // Integration with [D]CHECK_{EQ,NE}.

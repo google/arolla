@@ -46,7 +46,10 @@ void PyQValue_dealloc(PyObject* self) {
   if (self_qvalue->weakrefs != nullptr) {
     PyObject_ClearWeakRefs(self);
   }
-  if (self_qvalue->fields.typed_value.GetType()->is_trivially_copyable()) {
+  // NOTE: Check `UnsafeResetIfNotUnique` first so subclasses that move out
+  // `typed_value` before chaining here skip `GetType()` and `ReleasePyGIL`.
+  if (UnsafeResetIfNotUnique(self_qvalue->fields.typed_value) ||
+      self_qvalue->fields.typed_value.GetType()->is_trivially_copyable()) {
     std::destroy_at(&self_qvalue->fields);
   } else {
     ReleasePyGIL guard;  // Non-trivial cleanup can be slow; drop GIL.

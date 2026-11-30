@@ -32,6 +32,7 @@
 #include "arolla/serialization/encode.h"
 #include "arolla/serialization_base/base.pb.h"
 #include "arolla/util/fingerprint.h"
+#include "arolla/util/refcount_ptr.h"
 #include "py/arolla/abc/py_expr_view.h"
 #include "py/arolla/abc/py_fingerprint.h"
 #include "py/arolla/abc/py_qvalue_specialization.h"
@@ -76,7 +77,7 @@ void PyExpr_dealloc(PyObject* self) {
   }
   auto expr = std::move(self_expr->fields.expr);
   std::destroy_at(&self_expr->fields);
-  if (expr != nullptr) {
+  if (!UnsafeResetIfNotUnique(expr)) {
     ReleasePyGIL guard;  // Non-trivial cleanup can be slow; drop GIL.
     expr.reset();
   }

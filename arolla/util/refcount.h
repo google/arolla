@@ -83,6 +83,32 @@ class Refcount {
     return refcount != 1 && count_.fetch_sub(1, std::memory_order_acq_rel) != 1;
   }
 
+  // Returns true if the reference count is currently 1.
+  //
+  // Uses acquire ordering so that if the caller holds the sole reference,
+  // prior writes by threads that released their references are visible.
+  [[nodiscard]] bool is_unique() const noexcept {
+    return count_.load(std::memory_order_acquire) == 1;
+  }
+
+  // Decrements the reference count only if it is greater than 1 (i.e. not
+  // unique). Returns true if the reference count was decremented; returns false
+  // without modifying the count if it is <= 1.
+  //
+  // Uses release ordering on success so prior accesses on this thread
+  // synchronise with the thread that later drops the final reference.
+  [[nodiscard]] bool decrement_if_not_unique() noexcept {
+    auto count = count_.load(std::memory_order_relaxed);
+    while (count > 1) {
+      if (count_.compare_exchange_weak(count, count - 1,
+                                       std::memory_order_release,
+                                       std::memory_order_relaxed)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // A custom  constructor used for testing purposes.
   struct TestOnly {};
   constexpr Refcount(TestOnly, int initial_count) noexcept

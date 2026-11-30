@@ -161,6 +161,9 @@ class ABSL_ATTRIBUTE_TRIVIAL_ABI TypedValue {
   // Releases the reference to the data.
   static void FreeImpl(Impl* absl_nonnull impl);
 
+  friend bool UnsafeIsUnique(const TypedValue& value) noexcept;
+  friend bool UnsafeResetIfNotUnique(TypedValue& value) noexcept;
+
   Impl* absl_nullable impl_;
 };
 
@@ -361,6 +364,38 @@ ABSL_ATTRIBUTE_ALWAYS_INLINE inline void TypedValue::FreeImpl(
     impl->~Impl();
     ::operator delete(impl);
   }
+}
+
+// Returns true if `value` is the sole owner of its underlying storage.
+//
+// IMPORTANT: This function is marked "unsafe" because it is a low-level
+// primitive not intended for general use, and in concurrent code the result
+// can become stale if other references are created or dropped concurrently.
+// Intended for advisory performance heuristics rather than synchronisation
+// invariants; prefer `UnsafeResetIfNotUnique` when dropping a reference
+// without destroying the stored value.
+[[nodiscard]] inline bool UnsafeIsUnique(const TypedValue& value) noexcept {
+  return value.impl_ != nullptr && value.impl_->refcount.is_unique();
+}
+
+// Resets `value` to a moved-from state if doing so does not lead to destroying
+// the stored value (i.e. another `TypedValue` shares its underlying storage, or
+// `value` is already moved-from). Returns true if `value` was reset; otherwise
+// leaves `value` unchanged and returns false.
+//
+// IMPORTANT: This function is marked "unsafe" because it is a low-level
+// primitive not intended for general use, and leaving `TypedValue` in
+// a moved-from state breaks its normal non-null value invariant (it may only
+// be destroyed or assigned to).
+[[nodiscard]] inline bool UnsafeResetIfNotUnique(TypedValue& value) noexcept {
+  if (value.impl_ == nullptr) [[unlikely]] {
+    return true;
+  }
+  if (value.impl_->refcount.decrement_if_not_unique()) {
+    value.impl_ = nullptr;
+    return true;
+  }
+  return false;
 }
 
 }  // namespace arolla

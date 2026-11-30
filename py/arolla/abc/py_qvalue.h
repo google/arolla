@@ -29,6 +29,15 @@
 namespace arolla::python {
 
 // QValue representation for python.
+//
+// NOTE: Subclasses of PyQValue may override `tp_dealloc` and chain to the base
+// `tp_dealloc`. The base destructor only requires `fields.typed_value` to be
+// constructed; if `UnsafeResetIfNotUnique(fields.typed_value)` succeeds
+// (for example, when left moved-from), it does not release the GIL.
+//
+// Subclasses destroying `fields.typed_value` should call
+// `PyObject_ClearWeakRefs(self)` first (especially if destruction runs Python
+// code).
 struct PyQValueObject final {
   struct Fields {
     TypedValue typed_value;

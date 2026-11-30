@@ -72,5 +72,33 @@ TEST(RefcountTest, TryIncrement) {
   ASSERT_FALSE(refcount.try_increment());
 }
 
+TEST(RefcountTest, IsUnique) {
+  Refcount refcount;
+  EXPECT_TRUE(refcount.is_unique());
+
+  refcount.increment();
+  EXPECT_FALSE(refcount.is_unique());
+
+  EXPECT_TRUE(refcount.decrement());
+  EXPECT_TRUE(refcount.is_unique());
+
+  EXPECT_FALSE(refcount.decrement());
+  EXPECT_FALSE(refcount.is_unique());
+}
+
+TEST(RefcountTest, DecrementIfNotUnique) {
+  Refcount refcount;
+  EXPECT_FALSE(refcount.decrement_if_not_unique());
+
+  refcount.increment();
+  refcount.increment();
+  EXPECT_TRUE(refcount.decrement_if_not_unique());
+  EXPECT_TRUE(refcount.decrement_if_not_unique());
+  EXPECT_FALSE(refcount.decrement_if_not_unique());
+
+  EXPECT_FALSE(refcount.decrement());
+  EXPECT_FALSE(refcount.decrement_if_not_unique());
+}
+
 }  // namespace
 }  // namespace arolla

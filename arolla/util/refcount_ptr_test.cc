@@ -137,6 +137,51 @@ TEST(RefcountPtr, UnsafeTryMakeRefcountPtr_ZeroRefcount) {
   EXPECT_FALSE(try_new_ref_succeeded);
 }
 
+TEST(RefcountPtr, UnsafeIsUnique) {
+  EXPECT_FALSE(UnsafeIsUnique(RefcountedObjectPtr()));
+  EXPECT_FALSE(UnsafeIsUnique(RefcountedObjectPtr(nullptr)));
+
+  auto ptr = RefcountedObjectPtr::Make();
+  EXPECT_TRUE(UnsafeIsUnique(ptr));
+
+  {
+    auto copy = ptr;
+    EXPECT_FALSE(UnsafeIsUnique(ptr));
+    EXPECT_FALSE(UnsafeIsUnique(copy));
+
+    RefcountPtr<const RefcountedObject> const_copy = ptr;
+    EXPECT_FALSE(UnsafeIsUnique(const_copy));
+  }
+  EXPECT_TRUE(UnsafeIsUnique(ptr));
+
+  RefcountPtr<const RefcountedObject> const_ptr = std::move(ptr);
+  EXPECT_FALSE(UnsafeIsUnique(ptr));  // NOLINT(bugprone-use-after-move)
+  EXPECT_TRUE(UnsafeIsUnique(const_ptr));
+}
+
+TEST(RefcountPtr, UnsafeResetIfNotUnique) {
+  RefcountedObjectPtr null_ptr;
+  EXPECT_TRUE(UnsafeResetIfNotUnique(null_ptr));
+  EXPECT_THAT(null_ptr, IsNull());
+
+  auto ptr = RefcountedObjectPtr::Make();
+  auto* raw_ptr = ptr.get();
+  EXPECT_FALSE(UnsafeResetIfNotUnique(ptr));
+  EXPECT_THAT(ptr, Pointer(raw_ptr));
+  EXPECT_EQ(RefcountedObject::instance_counter, 1);
+
+  RefcountPtr<const RefcountedObject> const_copy = ptr;
+  EXPECT_TRUE(UnsafeResetIfNotUnique(const_copy));
+  EXPECT_THAT(const_copy, IsNull());
+  EXPECT_EQ(RefcountedObject::instance_counter, 1);
+  EXPECT_TRUE(UnsafeResetIfNotUnique(const_copy));
+
+  EXPECT_FALSE(UnsafeResetIfNotUnique(ptr));
+  EXPECT_THAT(ptr, Pointer(raw_ptr));
+  ptr.reset();
+  EXPECT_EQ(RefcountedObject::instance_counter, 0);
+}
+
 TEST(RefcountPtr, NewRef) {
   auto unique_ptr = std::make_unique<RefcountedObject>();
   EXPECT_EQ(RefcountedObject::instance_counter, 1);

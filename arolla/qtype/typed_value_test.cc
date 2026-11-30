@@ -276,5 +276,37 @@ TEST(TypedValueTest, CopyAssignmentSelfAndAlias) {
   EXPECT_THAT(y.As<int64_t>(), IsOkAndHolds(123));
 }
 
+TEST(TypedValueTest, UnsafeIsUnique) {
+  TypedValue orig = TypedValue::FromValue(Bytes("shared_bytes"));
+  EXPECT_TRUE(UnsafeIsUnique(orig));
+
+  {
+    TypedValue copy = orig;
+    EXPECT_FALSE(UnsafeIsUnique(orig));
+    EXPECT_FALSE(UnsafeIsUnique(copy));
+  }
+  EXPECT_TRUE(UnsafeIsUnique(orig));
+
+  TypedValue moved = std::move(orig);
+  EXPECT_FALSE(UnsafeIsUnique(orig));  // NOLINT(bugprone-use-after-move)
+  EXPECT_TRUE(UnsafeIsUnique(moved));
+}
+
+TEST(TypedValueTest, UnsafeResetIfNotUnique) {
+  TypedValue orig = TypedValue::FromValue(Bytes("shared_bytes"));
+  EXPECT_FALSE(UnsafeResetIfNotUnique(orig));
+  EXPECT_THAT(orig.As<Bytes>(), IsOkAndHolds(Bytes("shared_bytes")));
+
+  TypedValue copy = orig;
+  EXPECT_TRUE(UnsafeResetIfNotUnique(copy));
+  EXPECT_THAT(orig.As<Bytes>(), IsOkAndHolds(Bytes("shared_bytes")));
+  // Moved-from TypedValue returns true and may still be assigned to.
+  EXPECT_TRUE(UnsafeResetIfNotUnique(copy));
+  copy = TypedValue::FromValue(int64_t{7});
+  EXPECT_THAT(copy.As<int64_t>(), IsOkAndHolds(7));
+
+  EXPECT_FALSE(UnsafeResetIfNotUnique(orig));
+}
+
 }  // namespace
 }  // namespace arolla

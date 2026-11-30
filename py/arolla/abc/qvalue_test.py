@@ -21,6 +21,7 @@ import weakref
 from absl.testing import absltest
 from absl.testing import parameterized
 from arolla.abc import dummy_types
+from arolla.abc import expr as abc_expr
 from arolla.abc import qtype as abc_qtype
 from arolla.abc import testing_gil_types
 
@@ -191,6 +192,24 @@ class QValueSpecializationTest(parameterized.TestCase):
         testing_gil_types.count_dtor_called_without_gil(), cnt_without
     )
     del qvalue
+    self.assertEqual(testing_gil_types.count_dtor_called_with_gil(), cnt_with)
+    self.assertEqual(
+        testing_gil_types.count_dtor_called_without_gil(), cnt_without + 1
+    )
+
+  def test_qvalue_dealloc_shared_non_trivially_copyable(self):
+    cnt_with = testing_gil_types.count_dtor_called_with_gil()
+    cnt_without = testing_gil_types.count_dtor_called_without_gil()
+    qvalue = testing_gil_types.make_non_trivially_copyable_qvalue()
+    expr = abc_expr.literal(qvalue)
+    qvalue_copy = expr.qvalue
+    del expr
+    del qvalue
+    self.assertEqual(testing_gil_types.count_dtor_called_with_gil(), cnt_with)
+    self.assertEqual(
+        testing_gil_types.count_dtor_called_without_gil(), cnt_without
+    )
+    del qvalue_copy
     self.assertEqual(testing_gil_types.count_dtor_called_with_gil(), cnt_with)
     self.assertEqual(
         testing_gil_types.count_dtor_called_without_gil(), cnt_without + 1
