@@ -14,8 +14,9 @@
 
 """(Private) DenseArray qtypes and corresponding factory functions."""
 
+from collections.abc import Buffer, Callable
 import dataclasses
-from typing import Any, Callable, SupportsIndex
+from typing import Any, SupportsIndex
 
 from arolla.abc import abc as arolla_abc
 from arolla.types.qtype import casting
@@ -79,7 +80,7 @@ def _make_implicit_casting_expr(
 
 def _make_from_numpy_ndarray_fn(
     dtype_name: str,
-    from_values_buffer_fn: Callable[[Any], arolla_abc.AnyQValue],
+    from_values_buffer_fn: Callable[[Buffer], arolla_abc.AnyQValue],
 ) -> Callable[[Any], arolla_abc.AnyQValue]:
   """Generates a dense_array factory from a numpy.ndarray."""
 

@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Any, Iterable, SupportsBytes, SupportsFloat, SupportsIndex
+from collections.abc import Buffer, Iterable
+from typing import Any, SupportsBytes, SupportsFloat, SupportsIndex
 from arolla.abc import abc as arolla_abc
 
 class MissingOptionalError(ValueError):
@@ -39,8 +40,6 @@ _IndexLike = SupportsIndex
 _TextLike = Any
 _UnitLike = Any
 # go/keep-sorted end
-
-_Buffer = Any  # TODO: Use collections.abc.Buffer from Python 3.12.
 
 # go/keep-sorted start block=yes
 def py_boolean(x: _BooleanLike | None, /) -> bool | None: ...
@@ -112,25 +111,25 @@ def dense_array_weak_float_from_values(
 
 # go/keep-sorted start block=yes
 def dense_array_boolean_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 def dense_array_float32_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 def dense_array_float64_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 def dense_array_int32_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 def dense_array_int64_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 def dense_array_uint64_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 def dense_array_weak_float_from_values_buffer(
-    buffer: _Buffer, /
+    buffer: Buffer, /
 ) -> arolla_abc.AnyQValue: ...
 # go/keep-sorted end
 

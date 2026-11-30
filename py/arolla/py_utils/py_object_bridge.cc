@@ -46,13 +46,7 @@ namespace arolla::python {
 namespace {
 
 // Returns `true` if the current thread can safely call the Python C API.
-bool CanUsePyAPI() {
-#if PY_VERSION_HEX >= 0x030D0000
-  return PyThreadState_GetUnchecked() != nullptr;
-#else  // The same function under its pre-3.13 name.
-  return _PyThreadState_UncheckedGet() != nullptr;
-#endif
-}
+bool CanUsePyAPI() { return PyThreadState_GetUnchecked() != nullptr; }
 
 // Returns `true` if the current thread is attached to the main Python
 // interpreter.

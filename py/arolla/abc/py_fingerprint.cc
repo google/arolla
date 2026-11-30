@@ -96,11 +96,11 @@ PyObject* WrapAsPyFingerprint(const Fingerprint& fingerprint) {
   if (PyType_Ready(&PyFingerprint_Type) < 0) {
     return nullptr;
   }
-  auto* self = _PyObject_New(&PyFingerprint_Type);
+  auto* self = PyObject_New(PyFingerprintObject, &PyFingerprint_Type);
   if (self != nullptr) {
-    new (&PyFingerprint_fields(self)) PyFingerprintObject::Fields{fingerprint};
+    new (&self->fields) PyFingerprintObject::Fields{fingerprint};
   }
-  return self;
+  return reinterpret_cast<PyObject*>(self);
 }
 
 const Fingerprint* UnwrapPyFingerprint(PyObject* py_fingerprint) {

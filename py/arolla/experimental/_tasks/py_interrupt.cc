@@ -27,15 +27,6 @@
 #include "absl/log/check.h"
 #include "py/arolla/py_utils/py_utils.h"
 
-// Py_BEGIN_CRITICAL_SECTION is available in Python 3.13+.
-// Earlier versions do not support free threading and rely on the GIL.
-#if PY_VERSION_HEX < 0x030d0000
-#define Py_BEGIN_CRITICAL_SECTION(op) {
-#define Py_END_CRITICAL_SECTION() }
-#define Py_BEGIN_CRITICAL_SECTION2(a, b) {
-#define Py_END_CRITICAL_SECTION2() }
-#endif
-
 namespace arolla::python {
 namespace {
 

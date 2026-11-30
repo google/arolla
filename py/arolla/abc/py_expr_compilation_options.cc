@@ -57,20 +57,19 @@ bool ParseExprCompilationOptions(PyObject* absl_nonnull py_dict_options,
                           "expected all options.keys() to be strings, got %s",
                           Py_TYPE(py_option_name)->tp_name);
     }
-    if (PyUnicode_CompareWithASCIIString(py_option_name,
-                                         "enable_expr_stack_trace") == 0) {
+    if (PyUnicode_EqualToUTF8(py_option_name, "enable_expr_stack_trace")) {
       if (!parse_bool_option("enable_expr_stack_trace", py_option_value,
                              &options.enable_expr_stack_trace)) {
         return false;
       }
-    } else if (PyUnicode_CompareWithASCIIString(
-                   py_option_name, "enable_literal_folding") == 0) {
+    } else if (PyUnicode_EqualToUTF8(py_option_name,
+                                     "enable_literal_folding")) {
       if (!parse_bool_option("enable_literal_folding", py_option_value,
                              &options.enable_literal_folding)) {
         return false;
       }
-    } else if (PyUnicode_CompareWithASCIIString(
-                   py_option_name, "enable_expr_optimization") == 0) {
+    } else if (PyUnicode_EqualToUTF8(py_option_name,
+                                     "enable_expr_optimization")) {
       if (!parse_bool_option("enable_expr_optimization", py_option_value,
                              &options.enable_expr_optimization)) {
         return false;

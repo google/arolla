@@ -114,7 +114,8 @@ bool CheckFastIntHashCompatibility() {
 void WarnFastHashDivergence(const char* message) {
   PyObjectPtr prev_exc = PyErr_FetchRaisedException();
   if (PyErr_WarnEx(PyExc_RuntimeWarning, message, 1) < 0) {
-    PyErr_WriteUnraisable(nullptr);
+    PyErr_FormatUnraisable(
+        "Exception ignored while emitting fast-hash divergence warning");
   }
   if (prev_exc != nullptr) {
     PyErr_RestoreRaisedException(std::move(prev_exc));

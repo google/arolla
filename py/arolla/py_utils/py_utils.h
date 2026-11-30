@@ -17,6 +17,9 @@
 
 #include <Python.h>
 
+static_assert(PY_VERSION_HEX >= 0x030D0000,
+              "Python 3.13 or higher is required.");
+
 #include <cstddef>
 #include <optional>
 

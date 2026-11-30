@@ -121,11 +121,8 @@ PyObjectPtr CreateCodeObjectWithLocation(const char* filename,
   // "One Line Form" (kind 10, line delta = 0), which means the resolved line
   // is always co_firstlineno (the `line` parameter).
   //
-  // See https://github.com/python/cpython/blob/3.12/Objects/locations.md for
+  // See https://github.com/python/cpython/blob/3.13/Objects/locations.md for
   // details.
-  static_assert(
-      PY_VERSION_HEX >= 0x030B0000,
-      "Python 3.11 or higher is required for source location operations.");
 
   // Header byte for kind 10 entry covering 3 code units (length - 1 = 2).
   constexpr uint8_t kOneLineFormHeader = 128 | (10 << 3) | 2;
