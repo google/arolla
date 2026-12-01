@@ -955,17 +955,13 @@ TEST(ModelExecutorTest, ArenaPropagated) {
   EXPECT_EQ(std::string(typeid(*kLastOpUsedFactory).name()),
             std::string(typeid(UnsafeArenaBufferFactory).name()));
 
-  // test that memory is cleaned and reused
+  // test that the same arena factory is used across executions
   RawBufferFactory* prev_used_op_factory = kLastOpUsedFactory;
-  void* prev_allocated_op_buffer = kLastOpAllocatedBuffer;
   RawBufferFactory* prev_used_loader_factory = kLastLoaderUsedFactory;
-  void* prev_allocated_loader_buffer = kLastLoaderAllocatedBuffer;
   {
     EXPECT_THAT(executor.Execute(TestInputs{5, 7}), IsOkAndHolds(5));
     EXPECT_EQ(kLastOpUsedFactory, prev_used_op_factory);
-    EXPECT_EQ(kLastOpAllocatedBuffer, prev_allocated_op_buffer);
     EXPECT_EQ(kLastLoaderUsedFactory, prev_used_loader_factory);
-    EXPECT_EQ(kLastLoaderAllocatedBuffer, prev_allocated_loader_buffer);
   }
 }
 

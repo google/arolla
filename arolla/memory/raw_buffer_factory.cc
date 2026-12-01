@@ -139,15 +139,15 @@ std::tuple<RawBufferPtr, void*> UnsafeArenaBufferFactory::ReallocRawBuffer(
 }
 
 void UnsafeArenaBufferFactory::Reset() {
-  if (next_page_id_ > 0) {
-    for (size_t i = 0; i < next_page_id_; ++i) {
-      AnnotateMemoryIsUninitialized(std::get<1>(pages_[i]), page_size_);
-    }
-    next_page_id_ = 1;
-    current_ = reinterpret_cast<char*>(std::get<1>(pages_[0]));
-    end_ = current_ + page_size_;
+  for (const auto& [holder, page] : pages_) {
+    AnnotateMemoryIsUninitialized(page, page_size_);
   }
+  pages_.clear();
+  pages_.shrink_to_fit();
   big_allocs_.clear();
+  big_allocs_.shrink_to_fit();
+  current_ = reinterpret_cast<char*>(0x8);
+  end_ = current_;
 }
 
 ABSL_ATTRIBUTE_NOINLINE void* UnsafeArenaBufferFactory::SlowAlloc(
@@ -167,15 +167,10 @@ ABSL_ATTRIBUTE_NOINLINE void* UnsafeArenaBufferFactory::SlowAlloc(
 }
 
 void UnsafeArenaBufferFactory::NextPage() {
-  if (ABSL_PREDICT_FALSE(next_page_id_ == pages_.size())) {
-    auto [holder, page] = base_factory_.CreateRawBuffer(page_size_);
-    AnnotateMemoryIsUninitialized(page, page_size_);
-    current_ = reinterpret_cast<char*>(page);
-    pages_.emplace_back(std::move(holder), page);
-  } else {
-    current_ = reinterpret_cast<char*>(std::get<1>(pages_[next_page_id_]));
-  }
-  ++next_page_id_;
+  auto [holder, page] = base_factory_.CreateRawBuffer(page_size_);
+  AnnotateMemoryIsUninitialized(page, page_size_);
+  pages_.emplace_back(std::move(holder), page);
+  current_ = reinterpret_cast<char*>(page);
   end_ = current_ + page_size_;
 }
 

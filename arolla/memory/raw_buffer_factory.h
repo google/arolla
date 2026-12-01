@@ -120,9 +120,6 @@ class UnsafeArenaBufferFactory : public RawBufferFactory {
   // All allocations are made via `base_factory`, which must outlive the arena.
   // `GetHeapBufferFactory()` returns a global indestructible variable, so the
   // default argument is always safe to use.
-  //
-  // Note: after resetting, the arena may still keep memory allocated in
-  // `base_factory`.
   explicit UnsafeArenaBufferFactory(
       size_t page_size,
       RawBufferFactory& base_factory = *GetHeapBufferFactory())
@@ -138,17 +135,17 @@ class UnsafeArenaBufferFactory : public RawBufferFactory {
                                                    void* data, size_t old_size,
                                                    size_t new_size) override;
 
-  // Reset internal state. All previously allocated buffers become invalid and
-  // memory will be reused for next allocations. To release the memory Arena
-  // should destroyed or recreated (e.g. arena=UnsafeArenaBufferFactory(size)).
+  // Resets internal state and drops all held buffers, releasing owned buffers
+  // back to `base_factory`. All previously allocated buffers become invalid.
+  // For non-owning `base_factory` implementations (e.g.,
+  // `ProtobufArenaBufferFactory`), dropped pages are not reclaimed or reused
+  // until `base_factory` itself is reset or destroyed.
   void Reset();
 
  private:
   using Alloc = std::tuple<RawBufferPtr, void*>;
   void NextPage();
   void* SlowAlloc(size_t nbytes);
-
-  size_t next_page_id_ = 0;
 
   // We use 0x8 instead of nullptr to workaround UBSAN error. If
   // current_ == end_, the actual value is not important, can be any constant.

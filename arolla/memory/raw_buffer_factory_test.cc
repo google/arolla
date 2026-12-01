@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -298,40 +299,48 @@ TEST(UnsafeArenaBufferFactory, ZeroPageSize) {
 }
 
 TEST(UnsafeArenaBufferFactory, Reset) {
-  UnsafeArenaBufferFactory arena1(32);
+  class CountingBufferFactory final : public RawBufferFactory {
+   public:
+    std::tuple<RawBufferPtr, void*> CreateRawBuffer(size_t nbytes) final {
+      auto [holder, ptr] = GetHeapBufferFactory()->CreateRawBuffer(nbytes);
+      ++live_allocs_;
+      return {RawBufferPtr(ptr, [this, holder = std::move(holder)](
+                                    const void*) { --live_allocs_; }),
+              ptr};
+    }
+    std::tuple<RawBufferPtr, void*> ReallocRawBuffer(RawBufferPtr&&, void*,
+                                                     size_t, size_t) final {
+      return {nullptr, nullptr};
+    }
+    size_t live_allocs() const { return live_allocs_; }
 
-  google::protobuf::Arena proto_arena;
-  ProtobufArenaBufferFactory proto_buf_factory(proto_arena);
-  UnsafeArenaBufferFactory arena2(32, proto_buf_factory);
+   private:
+    size_t live_allocs_ = 0;
+  };
 
-  for (UnsafeArenaBufferFactory* arena_ptr : {&arena1, &arena2}) {
-    UnsafeArenaBufferFactory& arena = *arena_ptr;
+  CountingBufferFactory counting_factory;
+  UnsafeArenaBufferFactory arena(32, counting_factory);
 
-    arena.Reset();
-    auto [buf1, data1] = arena.CreateRawBuffer(16);
-    VerifyCanReadUninitialized(data1, 16);
-    auto [buf2, data2] = arena.CreateRawBuffer(16);
-    VerifyCanReadUninitialized(data2, 16);
-    auto [buf3, data3] = arena.CreateRawBuffer(16);
-    VerifyCanReadUninitialized(data3, 16);
+  arena.Reset();
+  auto [buf1, data1] = arena.CreateRawBuffer(16);
+  auto [buf2, data2] = arena.CreateRawBuffer(16);
+  auto [buf3, data3] = arena.CreateRawBuffer(16);
+  auto [buf_big, data_big] = arena.CreateRawBuffer(64);
+  VerifyCanReadUninitialized(data1, 16);
+  VerifyCanReadUninitialized(data2, 16);
+  VerifyCanReadUninitialized(data3, 16);
+  VerifyCanReadUninitialized(data_big, 64);
+  EXPECT_EQ(counting_factory.live_allocs(), 3);
 
-    // initialize to verify that new allocations will be reinitialized.
-    std::memset(data1, 255, 16);
-    std::memset(data2, 255, 16);
-    std::memset(data3, 255, 16);
-    arena.Reset();
-    auto [buf4, data4] = arena.CreateRawBuffer(8);
-    VerifyCanReadUninitialized(data4, 8);
-    auto [buf5, data5] = arena.CreateRawBuffer(16);
-    VerifyCanReadUninitialized(data5, 16);
-    auto [buf6, data6] = arena.CreateRawBuffer(24);
-    VerifyCanReadUninitialized(data6, 24);
+  arena.Reset();
+  EXPECT_EQ(counting_factory.live_allocs(), 0);
 
-    EXPECT_EQ(data1, data4);
-    EXPECT_EQ(reinterpret_cast<char*>(data2),
-              reinterpret_cast<char*>(data5) + 8);
-    EXPECT_EQ(data3, data6);
-  }
+  auto [buf4, data4] = arena.CreateRawBuffer(8);
+  auto [buf5, data5] = arena.CreateRawBuffer(16);
+  VerifyCanReadUninitialized(data4, 8);
+  VerifyCanReadUninitialized(data5, 16);
+  EXPECT_EQ(reinterpret_cast<char*>(data5), reinterpret_cast<char*>(data4) + 8);
+  EXPECT_EQ(counting_factory.live_allocs(), 1);
 }
 
 TEST(UnsafeArenaBufferFactory, BaseFactory) {
@@ -392,12 +401,16 @@ TEST(UnsafeArenaBufferFactoryDeathTest, MsanUninitializedAnnotation) {
   EXPECT_DEATH(VerifyCanReadUninitialized(data3, 17),
                "use-of-uninitialized-value");
 
-  // Resetting the arena marks all used pages uninitialized until reallocated.
-  auto [buf5, data5] = arena.CreateRawBuffer(24);
-  auto [buf6, data6] = arena.CreateRawBuffer(24);
+  // Resetting marks all used pages uninitialized (tested with a non-owning base
+  // factory so freed pages are not reused before the check).
+  google::protobuf::Arena proto_arena;
+  ProtobufArenaBufferFactory proto_buf_factory(proto_arena);
+  UnsafeArenaBufferFactory non_owning_arena(32, proto_buf_factory);
+  auto [buf5, data5] = non_owning_arena.CreateRawBuffer(24);
+  auto [buf6, data6] = non_owning_arena.CreateRawBuffer(24);
   VerifyCanReadUninitialized(data5, 24);
   VerifyCanReadUninitialized(data6, 24);
-  arena.Reset();
+  non_owning_arena.Reset();
   EXPECT_DEATH(VerifyCanReadUninitialized(data5, 24),
                "use-of-uninitialized-value");
   EXPECT_DEATH(VerifyCanReadUninitialized(data6, 24),
@@ -427,14 +440,14 @@ TEST(UnsafeArenaBufferFactoryDeathTest, AsanPoisoning) {
   EXPECT_DEATH(benchmark::DoNotOptimize(static_cast<char*>(data3)[0] = 1),
                "use-after-poison");
 
-  // Resetting the arena poisons all used pages until reallocated.
+  // Resetting the arena releases all used pages.
   auto [buf5, data5] = arena.CreateRawBuffer(24);
   auto [buf6, data6] = arena.CreateRawBuffer(24);
   arena.Reset();
   EXPECT_DEATH(benchmark::DoNotOptimize(static_cast<char*>(data5)[0] = 1),
-               "use-after-poison");
+               "heap-use-after-free");
   EXPECT_DEATH(benchmark::DoNotOptimize(static_cast<char*>(data6)[0] = 1),
-               "use-after-poison");
+               "heap-use-after-free");
 }
 #endif  // ABSL_HAVE_ADDRESS_SANITIZER
 
