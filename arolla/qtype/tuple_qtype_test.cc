@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gmock/gmock.h"
@@ -104,6 +105,81 @@ TEST(TupleQType, CopyTo) {
   auto copy = TypedValue(value.AsRef());
   EXPECT_EQ(value.GetFingerprint(), copy.GetFingerprint());
   EXPECT_THAT(copy.GenReprToken(), ReprTokenEq("(34, float64{17}, b'Hello')"));
+}
+
+TEST(TupleQType, CompoundValueBuilder) {
+  {  // Empty tuple.
+    CompoundValueBuilder builder(MakeTupleQType({}));
+    ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(builder).Build());
+    EXPECT_EQ(value.GetType(), MakeTupleQType({}));
+    EXPECT_EQ(value.GetFieldCount(), 0);
+  }
+  {  // Tuple with raw value, TypedValue, TypedRef, and non-trivial Bytes.
+    const TypedValue typed_value = TypedValue::FromValue(double{17.0});
+    const Bytes raw_bytes("Hello");
+    const TypedRef typed_ref = TypedRef::FromValue(raw_bytes);
+    const QTypePtr qtype = MakeTupleQType(
+        {GetQType<int32_t>(), GetQType<double>(), GetQType<Bytes>()});
+    CompoundValueBuilder builder(qtype);
+    ASSERT_OK(builder.AddField(int32_t{34}));
+    ASSERT_OK(builder.AddField(typed_value));
+    ASSERT_OK(builder.AddField(typed_ref));
+    ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(builder).Build());
+    EXPECT_EQ(value.GetType(), qtype);
+    EXPECT_THAT(value.GetField(0).As<int32_t>(), IsOkAndHolds(int32_t{34}));
+    EXPECT_THAT(value.GetField(1).As<double>(), IsOkAndHolds(double{17.0}));
+    EXPECT_THAT(value.GetField(2).As<Bytes>(), IsOkAndHolds(Bytes("Hello")));
+  }
+  {  // NamedTuple compound type.
+    ASSERT_OK_AND_ASSIGN(
+        QTypePtr qtype,
+        MakeNamedTupleQType({"a", "b"}, MakeTupleQType({GetQType<int32_t>(),
+                                                        GetQType<float>()})));
+    CompoundValueBuilder builder(qtype);
+    ASSERT_OK(builder.AddField(int32_t{2}));
+    ASSERT_OK(builder.AddField(3.14f));
+    ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(builder).Build());
+    EXPECT_EQ(value.GetType(), qtype);
+    EXPECT_THAT(value.GetField(0).As<int32_t>(), IsOkAndHolds(2));
+    EXPECT_THAT(value.GetField(1).As<float>(), IsOkAndHolds(3.14f));
+  }
+  {  // Error: missing fields on Build().
+    const QTypePtr qtype =
+        MakeTupleQType({GetQType<int32_t>(), GetQType<float>()});
+    CompoundValueBuilder builder(qtype);
+    ASSERT_OK(builder.AddField(int32_t{2}));
+    EXPECT_THAT(std::move(builder).Build(),
+                StatusIs(absl::StatusCode::kInvalidArgument,
+                         HasSubstr("expected 2 values, got 1; "
+                                   "compound_qtype=tuple<INT32,FLOAT32>")));
+  }
+  {  // Errors: mismatched QType and too many fields on AddField().
+    const QTypePtr qtype =
+        MakeTupleQType({GetQType<int32_t>(), GetQType<float>()});
+    CompoundValueBuilder builder(qtype);
+    ASSERT_OK(builder.AddField(int32_t{2}));
+    EXPECT_THAT(builder.AddField(int32_t{3}),
+                StatusIs(absl::StatusCode::kInvalidArgument,
+                         HasSubstr("expected fields[1]: FLOAT32, got INT32; "
+                                   "compound_qtype=tuple<INT32,FLOAT32>")));
+    ASSERT_OK(builder.AddField(3.14f));
+    EXPECT_THAT(builder.AddField(int32_t{4}),
+                StatusIs(absl::StatusCode::kInvalidArgument,
+                         HasSubstr("expected 2 values, got more; "
+                                   "compound_qtype=tuple<INT32,FLOAT32>")));
+  }
+  {  // Errors: moved-from builder.
+    CompoundValueBuilder builder(MakeTupleQType({GetQType<int32_t>()}));
+    CompoundValueBuilder* moved_from = &builder;
+    CompoundValueBuilder moved = std::move(builder);
+    EXPECT_THAT(moved_from->AddField(int32_t{1}),
+                StatusIs(absl::StatusCode::kFailedPrecondition));
+    EXPECT_THAT(std::move(*moved_from).Build(),
+                StatusIs(absl::StatusCode::kFailedPrecondition));
+    ASSERT_OK(moved.AddField(int32_t{1}));
+    ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(moved).Build());
+    EXPECT_THAT(value.GetField(0).As<int32_t>(), IsOkAndHolds(1));
+  }
 }
 
 TEST(TupleQType, QValueFromFields) {

@@ -15,7 +15,9 @@
 #ifndef AROLLA_QTYPE_TYPED_VALUE_H_
 #define AROLLA_QTYPE_TYPED_VALUE_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <new>  // IWYU pragma: keep
 #include <string>
 #include <type_traits>
@@ -165,6 +167,37 @@ class ABSL_ATTRIBUTE_TRIVIAL_ABI TypedValue {
   friend bool UnsafeResetIfNotUnique(TypedValue& value) noexcept;
 
   Impl* absl_nullable impl_;
+
+  friend class CompoundValueBuilder;
+};
+
+// Incremental builder for compound TypedValues, mirroring
+// TypedValue::FromFields. Writes fields sequentially into allocated storage so
+// callers do not need all field values live at once.
+class CompoundValueBuilder {
+ public:
+  explicit CompoundValueBuilder(QTypePtr absl_nonnull compound_qtype);
+
+  // Writes the next field in order. Returns an error if the builder has already
+  // been built or moved from, too many fields are added, or the field QType
+  // does not match the expected slot QType.
+  absl::Status AddField(TypedRef field);
+  absl::Status AddField(const TypedValue& field);
+  template <typename T>
+  absl::Status AddField(const T& field);
+
+  // Finalizes and returns the built compound TypedValue. Returns an error if
+  // the builder has already been built or moved from, or if any fields are
+  // missing.
+  absl::StatusOr<TypedValue> Build() &&;
+
+ private:
+  struct ImplDeleter {
+    void operator()(TypedValue::Impl* absl_nonnull impl) const noexcept;
+  };
+
+  std::unique_ptr<TypedValue::Impl, ImplDeleter> impl_;
+  size_t next_field_ = 0;
 };
 
 //
@@ -398,6 +431,19 @@ ABSL_ATTRIBUTE_ALWAYS_INLINE inline void TypedValue::FreeImpl(
   return false;
 }
 
+inline void CompoundValueBuilder::ImplDeleter::operator()(
+    TypedValue::Impl* absl_nonnull impl) const noexcept {
+  TypedValue::FreeImpl(impl);
+}
+
+inline absl::Status CompoundValueBuilder::AddField(const TypedValue& field) {
+  return AddField(field.AsRef());
+}
+
+template <typename T>
+absl::Status CompoundValueBuilder::AddField(const T& field) {
+  return AddField(TypedRef::FromValue(field));
+}
 }  // namespace arolla
 
 #endif  // AROLLA_QTYPE_TYPED_VALUE_H_

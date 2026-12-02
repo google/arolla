@@ -134,4 +134,47 @@ const Fingerprint& TypedValue::GetFingerprint() const {
   return impl_->fingerprint;
 }
 
+CompoundValueBuilder::CompoundValueBuilder(QTypePtr absl_nonnull compound_qtype)
+    : impl_(TypedValue::AllocRawImpl(compound_qtype)) {
+  compound_qtype->type_layout().InitializeAlignedAlloc(impl_->data);
+}
+
+absl::Status CompoundValueBuilder::AddField(TypedRef field) {
+  if (impl_ == nullptr) [[unlikely]] {
+    return absl::FailedPreconditionError(
+        "CompoundValueBuilder has already been built or moved from");
+  }
+  const auto& field_slots = impl_->qtype->type_fields();
+  if (next_field_ >= field_slots.size()) [[unlikely]] {
+    return absl::InvalidArgumentError(
+        absl::StrFormat("expected %d values, got more; compound_qtype=%s",
+                        field_slots.size(), impl_->qtype->name()));
+  }
+  const TypedSlot& slot = field_slots[next_field_];
+  if (field.GetType() != slot.GetType()) [[unlikely]] {
+    return absl::InvalidArgumentError(absl::StrFormat(
+        "expected fields[%d]: %s, got %s; compound_qtype=%s", next_field_,
+        slot.GetType()->name(), field.GetType()->name(), impl_->qtype->name()));
+  }
+  ++next_field_;
+  slot.GetType()->UnsafeCopy(
+      field.GetRawPointer(),
+      static_cast<char*>(impl_->data) + slot.byte_offset());
+  return absl::OkStatus();
+}
+
+absl::StatusOr<TypedValue> CompoundValueBuilder::Build() && {
+  if (impl_ == nullptr) [[unlikely]] {
+    return absl::FailedPreconditionError(
+        "CompoundValueBuilder has already been built or moved from");
+  }
+  const auto& field_slots = impl_->qtype->type_fields();
+  if (next_field_ != field_slots.size()) [[unlikely]] {
+    return absl::InvalidArgumentError(
+        absl::StrFormat("expected %d values, got %d; compound_qtype=%s",
+                        field_slots.size(), next_field_, impl_->qtype->name()));
+  }
+  return TypedValue(impl_.release());
+}
+
 }  // namespace arolla
