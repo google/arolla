@@ -208,5 +208,66 @@ TEST(LruCache, ClearWithWeights) {
   EXPECT_THAT(cache.LookupOrNull(4), Pointee(4.0));
 }
 
+TEST(LruCache, Capacity) {
+  LruCache<int, double> cache(10);
+  EXPECT_EQ(cache.capacity(), 10);
+  cache.Put(1, 1.0, /*weight=*/4);
+  EXPECT_EQ(cache.capacity(), 10);
+  cache.Put(2, 2.0, /*weight=*/15);
+  EXPECT_EQ(cache.capacity(), 10);
+  cache.Clear();
+  EXPECT_EQ(cache.capacity(), 10);
+}
+
+TEST(LruCache, Size) {
+  LruCache<int, double> cache(10);
+  EXPECT_EQ(cache.size(), 0);
+
+  cache.Put(1, 1.0, /*weight=*/4);
+  cache.Put(2, 2.0, /*weight=*/5);
+  EXPECT_EQ(cache.size(), 2);
+
+  // Overwriting an existing key does not change entry count.
+  cache.Put(1, 1.5, /*weight=*/3);
+  EXPECT_EQ(cache.size(), 2);
+
+  // Inserting a heavy entry evicts both older entries, leaving only 1 entry.
+  cache.Put(3, 3.0, /*weight=*/9);
+  EXPECT_EQ(cache.size(), 1);
+
+  cache.Clear();
+  EXPECT_EQ(cache.size(), 0);
+}
+
+TEST(LruCache, UsedCapacity) {
+  LruCache<int, double> cache(10);
+  EXPECT_EQ(cache.used_capacity(), 0);
+
+  // Weighted entries: used_capacity tracks total weight, distinct from size().
+  cache.Put(1, 1.0, /*weight=*/4);
+  cache.Put(2, 2.0, /*weight=*/5);
+  EXPECT_EQ(cache.size(), 2);
+  EXPECT_EQ(cache.used_capacity(), 9);
+
+  // Overwriting an existing key adjusts used_capacity by the weight delta.
+  cache.Put(1, 1.5, /*weight=*/2);
+  EXPECT_EQ(cache.size(), 2);
+  EXPECT_EQ(cache.used_capacity(), 7);
+
+  // Evicting key 2 (weight 5) leaves key 1 (weight 2) + key 3 (weight 7) = 9.
+  cache.Put(3, 3.0, /*weight=*/7);
+  EXPECT_EQ(cache.size(), 2);
+  EXPECT_EQ(cache.used_capacity(), 9);
+
+  // A single entry heavier than capacity is retained with its full weight.
+  cache.Put(4, 4.0, /*weight=*/15);
+  EXPECT_EQ(cache.size(), 1);
+  EXPECT_EQ(cache.used_capacity(), 15);
+  EXPECT_EQ(cache.capacity(), 10);
+
+  cache.Clear();
+  EXPECT_EQ(cache.used_capacity(), 0);
+}
+
 }  // namespace
 }  // namespace arolla

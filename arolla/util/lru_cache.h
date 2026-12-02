@@ -96,6 +96,15 @@ class LruCache {
     used_capacity_ = 0;
   }
 
+  // Returns the number of entries currently stored in the cache.
+  size_t size() const { return entries_.size(); }
+
+  // Returns the total weight of entries currently stored in the cache.
+  size_t used_capacity() const { return used_capacity_; }
+
+  // Returns the configured capacity of the cache.
+  size_t capacity() const { return capacity_; }
+
  private:
   // The key-value-weight entry; stored within the `records_` linked-list.
   struct Entry {
