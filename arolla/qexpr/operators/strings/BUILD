@@ -46,6 +46,7 @@ licenses(["notice"])
 lifted_operator_lib_list = [
     ":operator_as_text",
     ":operator_bytes_length",
+    ":operator_decode",
     ":operator_encode",
     ":operator_lower",
     ":operator_text_length",
@@ -79,11 +80,6 @@ operator_family_lib_list = [
 
 scalar_only_operator_list = [
     ":operator_compile_regex",
-    ":operator_decode",
-]
-
-optional_operator_list = [
-    ":operator_decode",
 ]
 
 array_only_operator_list = [
@@ -127,7 +123,7 @@ cc_library(
         for lib in (operator_lib_list + scalar_only_operator_list)
     ] + [
         lib + "_on_optionals"
-        for lib in (operator_lib_list + optional_operator_list)
+        for lib in operator_lib_list
     ],
 )
 
@@ -251,7 +247,7 @@ operator_libraries(
     name = "operator_decode",
     operator_name = "strings.decode",
     overloads = with_lifted_by(
-        [lift_to_optional],
+        all_lifters,
         [operator_overload(
             hdrs = ["strings.h"],
             args = [

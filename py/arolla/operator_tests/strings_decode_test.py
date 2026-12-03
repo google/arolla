@@ -115,6 +115,20 @@ class StringsDecodeTest(
     ):
       self.eval(M.strings.decode(b'foo', errors='invalid'))
 
+  def test_lowers_without_core_map(self):
+    self.require_self_eval_is_called = False
+    for x in (
+        arolla.dense_array_bytes([b'a', None]),
+        arolla.array_bytes([b'a', None]),
+    ):
+      expr = M.strings.decode(x)
+      op_names = {
+          node.op.display_name
+          for node in arolla.abc.post_order(arolla.abc.to_lowest(expr))
+          if node.op is not None
+      }
+      self.assertNotIn('core.map', op_names)
+
 
 if __name__ == '__main__':
   absltest.main()

@@ -201,12 +201,10 @@ def encode(x):
 
 # TODO: Support `encoding` argument (except the default UTF-8).
 @arolla.optools.add_to_registry()
-@_lift_dynamically
 @arolla.optools.as_backend_operator(
     'strings.decode',
     qtype_constraints=[
         constraints.expect_byteses(P.x),
-        constraints.expect_scalar_or_optional(P.x),
         constraints.expect_scalar_text(P.errors),
     ],
     qtype_inference_expr=M_qtype.broadcast_qtype_like(P.x, arolla.TEXT),
