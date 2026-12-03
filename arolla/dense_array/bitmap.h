@@ -20,14 +20,18 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 #include <utility>
 
 #include "absl/base/attributes.h"
 #include "absl/base/optimization.h"
 #include "absl/log/check.h"
+#include "absl/status/status.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/types/span.h"
 #include "arolla/memory/buffer.h"
 #include "arolla/memory/raw_buffer_factory.h"
+#include "arolla/util/bits.h"
 #include "arolla/util/preallocated_buffers.h"
 #include "arolla/util/raw_span.h"
 
@@ -65,6 +69,16 @@ inline Word GetWordWithOffset(const Bitmap& bitmap, int64_t index, int offset) {
   } else {
     return mask | (bitmap[index + 1] << (kWordBitCount - offset));
   }
+}
+
+// Clears bits beyond the remaining bit count in the final bitmap word.
+inline Word MaskTailBits(Word word, int64_t remaining_bits) {
+  DCHECK_GE(remaining_bits, 0);
+  if (remaining_bits <= 0) return 0;
+  if (remaining_bits < kWordBitCount) {
+    return word & ((Word{1} << remaining_bits) - 1);
+  }
+  return word;
 }
 
 // Checks if all `bitCount` bits in the bitmap are ones.
@@ -204,6 +218,49 @@ void Iterate(const Bitmap& bitmap, int64_t first_bit, int64_t count, Fn&& fn) {
     auto wrapped_fn = [&fn](int, bool present) { fn(present); };
     IterateByGroups(bitmap.begin(), first_bit, count,
                     [&](int64_t) { return wrapped_fn; });
+  }
+}
+
+// Invokes fn(index) for every present bit in the range, skipping unset words
+// and bits. Supports void or absl::Status callbacks with early exit on error.
+template <class Fn>
+auto ForEachPresent(const Bitmap& bitmap, int64_t first_bit, int64_t count,
+                    Fn&& fn)
+    -> std::conditional_t<std::is_void_v<decltype(fn(int64_t{0}))>, void,
+                          absl::Status> {
+  DCHECK_GE(first_bit, 0);
+  DCHECK_GE(count, 0);
+  constexpr bool kReturnsVoid = std::is_void_v<decltype(fn(int64_t{0}))>;
+  if (bitmap.empty()) {
+    for (int64_t i = 0; i < count; ++i) {
+      if constexpr (kReturnsVoid) {
+        fn(i);
+      } else {
+        RETURN_IF_ERROR(fn(i));
+      }
+    }
+  } else {
+    DCHECK_GE(bitmap.size(), BitmapSize(first_bit + count));
+    const int64_t start_word = first_bit / kWordBitCount;
+    const int bit_offset = static_cast<int>(first_bit & (kWordBitCount - 1));
+    const int64_t num_words = BitmapSize(count);
+    for (int64_t w = 0; w < num_words; ++w) {
+      const int64_t base = w * kWordBitCount;
+      Word word = MaskTailBits(
+          GetWordWithOffset(bitmap, start_word + w, bit_offset), count - base);
+      while (word != 0) {
+        const int bit = FindLSBSetNonZero(word);
+        word &= word - 1;
+        if constexpr (kReturnsVoid) {
+          fn(base + bit);
+        } else {
+          RETURN_IF_ERROR(fn(base + bit));
+        }
+      }
+    }
+  }
+  if constexpr (!kReturnsVoid) {
+    return absl::OkStatus();
   }
 }
 

@@ -24,6 +24,8 @@
 #include "gtest/gtest.h"
 #include "absl/random/distributions.h"
 #include "absl/random/random.h"
+#include "absl/status/status.h"
+#include "absl/status/status_matchers.h"
 #include "absl/types/span.h"
 #include "arolla/memory/buffer.h"
 
@@ -142,6 +144,49 @@ TEST(BitmapTest, Iterate) {
   EXPECT_EQ(bit, 17 + 32);
   Iterate(bitmap, 17 + 32, 69, check_fn);
   EXPECT_EQ(bit, 17 + 32 + 69);
+}
+
+TEST(BitmapTest, MaskTailBits) {
+  EXPECT_EQ(MaskTailBits(kFullWord, 0), 0);
+  EXPECT_EQ(MaskTailBits(kFullWord, 5), 0x1f);
+  EXPECT_EQ(MaskTailBits(kFullWord, 31), 0x7fffffff);
+  EXPECT_EQ(MaskTailBits(kFullWord, 32), kFullWord);
+  EXPECT_EQ(MaskTailBits(kFullWord, 64), kFullWord);
+}
+
+TEST(BitmapTest, ForEachPresent) {
+  Bitmap empty_bitmap;
+  std::vector<int64_t> ids;
+  ForEachPresent(empty_bitmap, 0, 4, [&](int64_t id) { ids.push_back(id); });
+  EXPECT_THAT(ids, ::testing::ElementsAre(0, 1, 2, 3));
+
+  Bitmap bitmap = CreateBuffer<Word>({0xffff4321, 0x0, 0xf0f0f0f0, 0xffffffff});
+  for (auto [first_bit, count] : std::vector<std::pair<int64_t, int64_t>>{
+           {0, 0}, {0, 17}, {17, 32}, {49, 69}}) {
+    std::vector<int64_t> actual;
+    ForEachPresent(bitmap, first_bit, count,
+                   [&](int64_t id) { actual.push_back(id); });
+    std::vector<int64_t> expected;
+    for (int64_t i = 0; i < count; ++i) {
+      if (GetBit(bitmap, first_bit + i)) {
+        expected.push_back(i);
+      }
+    }
+    EXPECT_EQ(actual, expected);
+  }
+
+  std::vector<int64_t> visited;
+  EXPECT_THAT(
+      ForEachPresent(bitmap, 0, 32,
+                     [&](int64_t id) -> absl::Status {
+                       visited.push_back(id);
+                       if (id == 5) {
+                         return absl::InvalidArgumentError("stop");
+                       }
+                       return absl::OkStatus();
+                     }),
+      ::absl_testing::StatusIs(absl::StatusCode::kInvalidArgument, "stop"));
+  EXPECT_THAT(visited, ::testing::ElementsAre(0, 5));
 }
 
 TEST(BitmapTest, Intersect) {
