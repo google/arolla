@@ -14,11 +14,11 @@
 //
 #include "arolla/qtype/base_types.h"
 
-#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 
-#include "absl/types/span.h"
+#include "absl/base/nullability.h"
 #include "arolla/qtype/optional_qtype.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/qtype_traits.h"
@@ -37,55 +37,47 @@ AROLLA_DEFINE_OPTIONAL_QTYPE(UNIT, Unit);
 
 namespace {
 
-bool ContainsQType(absl::Span<const QTypePtr> qtypes,
-                   const QType* /*nullable*/ qtype) {
-  return std::find(qtypes.begin(), qtypes.end(), qtype) != qtypes.end();
-}
-
-auto GetScalarQTypes() {
-  static const auto result = {
-      GetQType<Unit>(),    GetQType<bool>(),     GetQType<int32_t>(),
-      GetQType<int64_t>(), GetQType<uint64_t>(), GetQType<float>(),
-      GetQType<double>(),  GetWeakFloatQType(),  GetQType<Bytes>(),
-      GetQType<Text>(),
-  };
-  return result;
-}
-
-auto GetIntegralScalarQTypes() {
-  static const auto result = {
-      GetQType<int32_t>(),
-      GetQType<int64_t>(),
-  };
-  return result;
-}
-
-auto GetFloatingPointScalarQTypes() {
-  static const auto result = {
-      GetQType<float>(),
-      GetQType<double>(),
-      GetWeakFloatQType(),
-  };
+// NOTE: A branchless scan over a fixed-size array.
+template <size_t N>
+bool ContainsQType(const std::array<const QType*, N>& qtypes,
+                   const QType* absl_nullable qtype) {
+  bool result = false;
+  for (const QType* x : qtypes) {
+    result |= (x == qtype);
+  }
   return result;
 }
 
 }  // namespace
 
-bool IsScalarQType(const QType* /*nullable*/ qtype) {
-  return qtype != nullptr && qtype->value_qtype() == nullptr &&
-         ContainsQType(GetScalarQTypes(), qtype);
+bool IsScalarQType(const QType* absl_nullable qtype) {
+  static const std::array kScalarQTypes = {
+      GetQType<Unit>(),    GetQType<bool>(),     GetQType<int32_t>(),
+      GetQType<int64_t>(), GetQType<uint64_t>(), GetQType<float>(),
+      GetQType<double>(),  GetWeakFloatQType(),  GetQType<Bytes>(),
+      GetQType<Text>(),
+  };
+  return ContainsQType(kScalarQTypes, qtype);
 }
 
-bool IsIntegralScalarQType(const QType* /*nullable*/ qtype) {
-  return ContainsQType(GetIntegralScalarQTypes(), qtype);
+bool IsIntegralScalarQType(const QType* absl_nullable qtype) {
+  static const std::array kIntegralScalarQTypes = {GetQType<int32_t>(),
+                                                   GetQType<int64_t>()};
+  return ContainsQType(kIntegralScalarQTypes, qtype);
 }
 
-bool IsFloatingPointScalarQType(const QType* /*nullable*/ qtype) {
-  return ContainsQType(GetFloatingPointScalarQTypes(), qtype);
+bool IsFloatingPointScalarQType(const QType* absl_nullable qtype) {
+  static const std::array kFloatingPointScalarQTypes = {
+      GetQType<float>(), GetQType<double>(), GetWeakFloatQType()};
+  return ContainsQType(kFloatingPointScalarQTypes, qtype);
 }
 
-bool IsNumericScalarQType(const QType* /*nullable*/ qtype) {
-  return IsIntegralScalarQType(qtype) || IsFloatingPointScalarQType(qtype);
+bool IsNumericScalarQType(const QType* absl_nullable qtype) {
+  static const std::array kNumericScalarQTypes = {
+      GetQType<int32_t>(), GetQType<int64_t>(), GetQType<float>(),
+      GetQType<double>(),  GetWeakFloatQType(),
+  };
+  return ContainsQType(kNumericScalarQTypes, qtype);
 }
 
 }  // namespace arolla

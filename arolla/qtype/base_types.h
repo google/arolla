@@ -18,8 +18,8 @@
 // IWYU pragma: always_keep, the file defines QTypeTraits<T> specializations.
 
 #include <cstdint>
-#include <string>
 
+#include "absl/base/nullability.h"
 #include "arolla/qtype/optional_qtype.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/simple_qtype.h"
@@ -58,16 +58,16 @@ AROLLA_DECLARE_SIMPLE_QTYPE(UNIT, Unit);
 AROLLA_DECLARE_OPTIONAL_QTYPE(UNIT, Unit);
 
 // Returns true if the given QType is scalar.
-bool IsScalarQType(const QType* /*nullable*/ qtype);
+bool IsScalarQType(const QType* absl_nullable qtype);
 
 // Returns true if the given QType is integral scalar.
-bool IsIntegralScalarQType(const QType* /*nullable*/ qtype);
+bool IsIntegralScalarQType(const QType* absl_nullable qtype);
 
 // Returns true if the given QType is floating point scalar.
-bool IsFloatingPointScalarQType(const QType* /*nullable*/ qtype);
+bool IsFloatingPointScalarQType(const QType* absl_nullable qtype);
 
 // Returns true if the given QType is either integral or floating point scalar.
-bool IsNumericScalarQType(const QType* /*nullable*/ qtype);
+bool IsNumericScalarQType(const QType* absl_nullable qtype);
 
 }  // namespace arolla
 

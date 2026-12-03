@@ -36,6 +36,7 @@
 #include "arolla/qtype/qtype_test_utils.h"
 #include "arolla/qtype/qtype_traits.h"
 #include "arolla/qtype/simple_qtype.h"
+#include "arolla/qtype/weak_qtype.h"
 #include "arolla/util/bytes.h"
 #include "arolla/util/fingerprint.h"
 #include "arolla/util/is_bzero_constructible.h"
@@ -74,6 +75,7 @@ using ::testing::HasSubstr;
 using ::testing::StrEq;
 
 TEST(TypeTest, IsScalarQType) {
+  EXPECT_FALSE(IsScalarQType(nullptr));
   EXPECT_FALSE(IsScalarQType(GetQType<QTypePtr>()));
   EXPECT_TRUE(IsScalarQType(GetQType<Unit>()));
   EXPECT_TRUE(IsScalarQType(GetQType<bool>()));
@@ -84,10 +86,12 @@ TEST(TypeTest, IsScalarQType) {
   EXPECT_TRUE(IsScalarQType(GetQType<uint64_t>()));
   EXPECT_TRUE(IsScalarQType(GetQType<float>()));
   EXPECT_TRUE(IsScalarQType(GetQType<double>()));
+  EXPECT_TRUE(IsScalarQType(GetWeakFloatQType()));
   EXPECT_FALSE(IsScalarQType(GetOptionalQType<double>()));
 }
 
 TEST(TypeTest, IsIntegralScalarQType) {
+  EXPECT_FALSE(IsIntegralScalarQType(nullptr));
   EXPECT_FALSE(IsIntegralScalarQType(GetQType<QTypePtr>()));
   EXPECT_FALSE(IsIntegralScalarQType(GetQType<Unit>()));
   EXPECT_FALSE(IsIntegralScalarQType(GetQType<bool>()));
@@ -98,10 +102,12 @@ TEST(TypeTest, IsIntegralScalarQType) {
   EXPECT_FALSE(IsIntegralScalarQType(GetQType<uint64_t>()));
   EXPECT_FALSE(IsIntegralScalarQType(GetQType<float>()));
   EXPECT_FALSE(IsIntegralScalarQType(GetQType<double>()));
+  EXPECT_FALSE(IsIntegralScalarQType(GetWeakFloatQType()));
   EXPECT_FALSE(IsIntegralScalarQType(GetOptionalQType<int32_t>()));
 }
 
 TEST(TypeTest, IsFloatingPointScalarQType) {
+  EXPECT_FALSE(IsFloatingPointScalarQType(nullptr));
   EXPECT_FALSE(IsFloatingPointScalarQType(GetQType<QTypePtr>()));
   EXPECT_FALSE(IsFloatingPointScalarQType(GetQType<Unit>()));
   EXPECT_FALSE(IsFloatingPointScalarQType(GetQType<bool>()));
@@ -112,10 +118,12 @@ TEST(TypeTest, IsFloatingPointScalarQType) {
   EXPECT_FALSE(IsFloatingPointScalarQType(GetQType<uint64_t>()));
   EXPECT_TRUE(IsFloatingPointScalarQType(GetQType<float>()));
   EXPECT_TRUE(IsFloatingPointScalarQType(GetQType<double>()));
+  EXPECT_TRUE(IsFloatingPointScalarQType(GetWeakFloatQType()));
   EXPECT_FALSE(IsFloatingPointScalarQType(GetOptionalQType<double>()));
 }
 
 TEST(TypeTest, IsNumericScalarQType) {
+  EXPECT_FALSE(IsNumericScalarQType(nullptr));
   EXPECT_FALSE(IsNumericScalarQType(GetQType<QTypePtr>()));
   EXPECT_FALSE(IsNumericScalarQType(GetQType<Unit>()));
   EXPECT_FALSE(IsNumericScalarQType(GetQType<bool>()));
@@ -126,6 +134,7 @@ TEST(TypeTest, IsNumericScalarQType) {
   EXPECT_FALSE(IsNumericScalarQType(GetQType<uint64_t>()));
   EXPECT_TRUE(IsNumericScalarQType(GetQType<float>()));
   EXPECT_TRUE(IsNumericScalarQType(GetQType<double>()));
+  EXPECT_TRUE(IsNumericScalarQType(GetWeakFloatQType()));
   EXPECT_FALSE(IsNumericScalarQType(GetOptionalQType<double>()));
 }
 

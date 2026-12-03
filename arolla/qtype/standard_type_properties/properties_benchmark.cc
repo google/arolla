@@ -19,10 +19,12 @@
 #include "arolla/dense_array/qtype/types.h"
 #include "arolla/qtype/base_types.h"
 #include "arolla/qtype/optional_qtype.h"
+#include "arolla/qtype/qtype.h"
 #include "arolla/qtype/qtype_traits.h"
 #include "arolla/qtype/standard_type_properties/common_qtype.h"
 #include "arolla/qtype/standard_type_properties/properties.h"
 #include "arolla/util/init_arolla.h"
+#include "arolla/util/text.h"
 
 namespace arolla {
 namespace {
@@ -30,10 +32,9 @@ namespace {
 void BM_IsScalarQType(benchmark::State& state) {
   InitArolla();
   const std::array qtypes = {
-      GetQType<int>(),
-      GetOptionalQType<int>(),
-      GetArrayQType<int>(),
-      GetDenseArrayQType<int>(),
+      GetQType<int>(),      GetQType<double>(),        GetQType<Text>(),
+      GetNothingQType(),    GetQTypeQType(),           GetOptionalQType<int>(),
+      GetArrayQType<int>(), GetDenseArrayQType<int>(),
   };
   int i = 0;
   for (auto _ : state) {
