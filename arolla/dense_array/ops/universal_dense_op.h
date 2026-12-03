@@ -59,7 +59,7 @@ class UniversalDenseOp {
   operator()(const DenseArray<FirstT>& first_arg,
              const DenseArray<Ts>&... args) const {
     uint64_t size = first_arg.size();
-    DCHECK((args.size() == size) && ...);
+    DCHECK(((args.size() == size) && ...));
     typename Buffer<ResT>::Builder values_builder(size, buffer_factory_);
     bitmap::Bitmap::Builder bitmap_builder(bitmap::BitmapSize(size),
                                            buffer_factory_);
