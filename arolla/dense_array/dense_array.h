@@ -181,11 +181,9 @@ struct AROLLA_API DenseArray {
         std::is_same_v<decltype(fn(int64_t{}, std::declval<view_type_t<T>>())),
                        void>,
         "Callback shouldn't return value");
-    ForEach([&](int64_t id, bool presence, view_type_t<T> value) {
-      if (presence) {
-        fn(id, value);
-      }
-    });
+    DCHECK(CheckBitmapMatchesValues());
+    bitmap::ForEachPresent(bitmap, bitmap_bit_offset, values.size(),
+                           [&](int64_t id) { fn(id, values[id]); });
   }
 
   // Low-level version of `ForEach`. Iterations are split into groups of 32
