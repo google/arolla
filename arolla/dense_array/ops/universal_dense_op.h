@@ -86,7 +86,7 @@ class UniversalDenseOp {
       int group_size = size & (bitmap::kWordBitCount - 1);
       int64_t offset = size - group_size;
       bitmap::Word valid_bits =
-          bitmap::kFullWord >> (bitmap::kWordBitCount - group_size);
+          bitmap::MaskTailBits(bitmap::kFullWord, group_size);
       int64_t group = size / bitmap::kWordBitCount;
       bitmap::Word mask =
           valid_bits & Util::IntersectMasks(group, first_arg, args...);

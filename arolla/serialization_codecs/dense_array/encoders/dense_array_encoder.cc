@@ -74,7 +74,8 @@ BitmapProto GenBitmapProto(const bm::Bitmap& bitmap, int offset, int64_t size) {
     result[i] = bm::GetWordWithOffset(bitmap, i, offset);
   }
   if (int last_word_usage = size % bm::kWordBitCount) {
-    result[bitmapSize - 1] &= (1U << last_word_usage) - 1;
+    result[bitmapSize - 1] =
+        bm::MaskTailBits(result[bitmapSize - 1], last_word_usage);
   }
   return result;
 }

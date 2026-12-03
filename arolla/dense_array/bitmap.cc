@@ -56,8 +56,8 @@ void AlmostFullBuilder::CreateFullBitmap() {
   std::memset(bitmap_, 0xff, span.size() * sizeof(Word));
   int64_t last_bits = bit_count_ & (kWordBitCount - 1);
   if (last_bits != 0) {
-    // clear all unused bits
-    span.back() &= ((Word{1} << last_bits) - 1);
+    // Clear unused bits in the final word.
+    span.back() = MaskTailBits(span.back(), last_bits);
   }
   bitmap_buffer_ = std::move(bldr).Build();
 }
