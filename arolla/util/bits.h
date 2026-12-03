@@ -15,58 +15,31 @@
 #ifndef AROLLA_UTIL_BITS_H_
 #define AROLLA_UTIL_BITS_H_
 
-#include <bitset>
 #include <climits>
 #include <cstddef>
+#include <type_traits>
 
 #include "absl/log/check.h"
+#include "absl/numeric/bits.h"
 
 namespace arolla {
 
 // Counts leading zero-bits in n. Undefined behaviour for n=0.
 template <typename T>
-constexpr int CountLeadingZeros(T n);
-
-template <>
-constexpr int CountLeadingZeros(unsigned int n) {
-  return __builtin_clz(n);
-}
-
-template <>
-constexpr int CountLeadingZeros(unsigned long n) {  // NOLINT
-  return __builtin_clzl(n);
-}
-
-template <>
-constexpr int CountLeadingZeros(unsigned long long n) {  // NOLINT
-  return __builtin_clzll(n);
+constexpr int CountLeadingZeros(T n) {
+  return absl::countl_zero(n);
 }
 
 // Returns index of the most significant set bit in n.
 // Undefined behaviour for n=0.
 template <typename T>
 constexpr int BitScanReverse(T n) {
-  return 8 * sizeof(n) - 1 - CountLeadingZeros<T>(n);
+  return absl::bit_width(n) - 1;
 }
 
 template <typename Word>
-inline int FindLSBSetNonZero(Word n);
-
-// Here we use int/long istead of uint32_t/uint64_t because __builtin_ctz* work
-// exactly with unsigned int / unsigned long / unsigned long long.
-template <>
-inline int FindLSBSetNonZero(unsigned int n) {
-  return __builtin_ctz(n);
-}
-
-template <>
-inline int FindLSBSetNonZero(unsigned long n) {  // NOLINT
-  return __builtin_ctzl(n);
-}
-
-template <>
-inline int FindLSBSetNonZero(unsigned long long n) {  // NOLINT
-  return __builtin_ctzll(n);
+inline int FindLSBSetNonZero(Word n) {
+  return absl::countr_zero(n);
 }
 
 template <typename Word>
@@ -79,7 +52,7 @@ class Bits {
   static constexpr int kLogIntBits = Log2(kIntBits, 0);
 
   static bool GetBit(const Word* map, size_t index) {
-    return std::bitset<kIntBits>(map[index / kIntBits])[index & (kIntBits - 1)];
+    return (map[index / kIntBits] & (Word{1} << (index & (kIntBits - 1)))) != 0;
   }
 
   static void SetBit(Word* map, size_t index) {
@@ -110,7 +83,7 @@ class Bits {
   }
 
   static size_t CountOnes(Word word) {
-    return std::bitset<kIntBits>(word).count();
+    return absl::popcount(static_cast<std::make_unsigned_t<Word>>(word));
   }
 
   static size_t GetOnesCountInRange(const Word* bitmap, size_t start,
