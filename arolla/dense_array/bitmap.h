@@ -161,6 +161,29 @@ inline void Intersect(const Bitmap& a, const Bitmap& b, int bit_offset_a,
   }
 }
 
+// Non-owning reference to a bitmap with its starting bit offset.
+// A null bitmap represents an all-present bitmap. When non-null, bitmap must
+// point to at least BitmapSize(bit_count + bit_offset) words and bit_offset
+// must be in [0, kWordBitCount).
+struct BitmapView {
+  const Word* bitmap = nullptr;
+  int bit_offset = 0;
+};
+
+// Result of intersecting multiple bitmaps over a fixed bit count.
+struct IntersectedBitmap {
+  Bitmap bitmap;
+  bool all_missing = false;
+};
+
+// Intersects bitmaps over the given bit count, skipping null all-present
+// inputs. Returns an empty bitmap when all inputs are all-present or bit_count
+// is zero, and an all-zero bitmap with all_missing set when no bits are
+// present.
+IntersectedBitmap Intersect(absl::Span<const BitmapView> bitmaps,
+                            int64_t bit_count,
+                            RawBufferFactory* factory = GetHeapBufferFactory());
+
 inline bool GetBit(Word word, int bit) { return word & (Word(1) << bit); }
 
 inline bool GetBit(const Word* bitmap, int64_t bit_index) {

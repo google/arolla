@@ -219,6 +219,90 @@ TEST(BitmapTest, Intersect) {
   }
 }
 
+TEST(BitmapTest, IntersectMany) {
+  Bitmap b1 = CreateBuffer<Word>({0xffff4321, 0x0, 0xf0f0f0f0, 0xffffffff});
+  Bitmap b2 =
+      CreateBuffer<Word>({0x43214321, 0x1, 0x0f0ff0f0, 0xffffffff, 0x8});
+  Bitmap b3 = CreateBuffer<Word>({0x0000ffff, 0xffffffff, 0xffffffff, 0xff});
+
+  {
+    // Empty inputs and zero bit count.
+    IntersectedBitmap res = Intersect({}, 10);
+    EXPECT_TRUE(res.bitmap.empty());
+    EXPECT_FALSE(res.all_missing);
+
+    IntersectedBitmap all_empty = Intersect({{nullptr, 0}, {nullptr, 0}}, 10);
+    EXPECT_TRUE(all_empty.bitmap.empty());
+    EXPECT_FALSE(all_empty.all_missing);
+
+    IntersectedBitmap zero_bits =
+        Intersect({{b1.begin(), 3}, {b2.begin(), 5}}, 0);
+    EXPECT_TRUE(zero_bits.bitmap.empty());
+    EXPECT_FALSE(zero_bits.all_missing);
+  }
+  {
+    // Single non-null bitmap with bit offset and tail masking.
+    const int64_t bit_count = 100;
+    IntersectedBitmap res = Intersect({{nullptr, 0}, {b1.begin(), 5}},
+                                      bit_count);
+    EXPECT_FALSE(res.all_missing);
+    ASSERT_EQ(res.bitmap.size(), BitmapSize(bit_count));
+    for (int64_t i = 0; i < bit_count; ++i) {
+      EXPECT_EQ(GetBit(res.bitmap, i), GetBit(b1, i + 5)) << i;
+    }
+    EXPECT_EQ(res.bitmap.back() >> (bit_count % kWordBitCount), 0);
+  }
+  {
+    // Single non-null bitmap with all bits missing in the active range.
+    Bitmap tail_only = CreateBuffer<Word>({0xffffffe0});
+    IntersectedBitmap res = Intersect({{tail_only.begin(), 0}}, 5);
+    EXPECT_TRUE(res.all_missing);
+    EXPECT_TRUE(AreAllBitsUnset(res.bitmap.span().data(), 5));
+  }
+  {
+    // Multi-bitmap intersection with offsets, exact-fit tail word, and masking.
+    const int64_t bit_count = 100;
+    IntersectedBitmap res = Intersect(
+        {{nullptr, 0}, {b1.begin(), 4}, {b2.begin(), 8}, {b3.begin(), 1}},
+        bit_count);
+    EXPECT_FALSE(res.all_missing);
+    ASSERT_EQ(res.bitmap.size(), BitmapSize(bit_count));
+    for (int64_t i = 0; i < bit_count; ++i) {
+      bool expected =
+          GetBit(b1, i + 4) && GetBit(b2, i + 8) && GetBit(b3, i + 1);
+      EXPECT_EQ(GetBit(res.bitmap, i), expected) << i;
+    }
+    EXPECT_EQ(res.bitmap.back() >> (bit_count % kWordBitCount), 0);
+  }
+  {
+    // Multi-word zero-offset fast paths (2 and 3 inputs) and disjoint case.
+    const int64_t bit_count = 100;
+    IntersectedBitmap res2 =
+        Intersect({{b1.begin(), 0}, {b2.begin(), 0}}, bit_count);
+    EXPECT_FALSE(res2.all_missing);
+    for (int64_t i = 0; i < bit_count; ++i) {
+      EXPECT_EQ(GetBit(res2.bitmap, i), GetBit(b1, i) && GetBit(b2, i)) << i;
+    }
+
+    IntersectedBitmap res3 = Intersect(
+        {{b1.begin(), 0}, {b2.begin(), 0}, {b3.begin(), 0}}, bit_count);
+    EXPECT_FALSE(res3.all_missing);
+    for (int64_t i = 0; i < bit_count; ++i) {
+      EXPECT_EQ(GetBit(res3.bitmap, i),
+                GetBit(b1, i) && GetBit(b2, i) && GetBit(b3, i))
+          << i;
+    }
+
+    Bitmap a = CreateBuffer<Word>({0x55555555, 0x55555555});
+    Bitmap b = CreateBuffer<Word>({0xaaaaaaaa, 0xaaaaaaaa});
+    IntersectedBitmap disjoint =
+        Intersect({{a.begin(), 0}, {b.begin(), 0}}, 50);
+    EXPECT_TRUE(disjoint.all_missing);
+    ASSERT_EQ(disjoint.bitmap.size(), 2);
+    EXPECT_TRUE(AreAllBitsUnset(disjoint.bitmap.span().data(), 50));
+  }
+}
+
 TEST(CountBits, Trivial) {
   const std::vector<uint32_t> bitmap = {1664460009U, 1830791933U, 2649253042U,
                                         1615775603U};  // random values

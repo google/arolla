@@ -97,6 +97,7 @@ cc_binary(
     srcs = ["bitmap_benchmark.cc"],
     deps = [
         ":dense_array",
+        "//arolla/memory",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
     ],
