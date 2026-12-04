@@ -27,11 +27,13 @@ cc_library(
         "bitmap.cc",
         "dense_array.cc",
         "edge.cc",
+        "presence_combiner.cc",
     ],
     hdrs = [
         "bitmap.h",
         "dense_array.h",
         "edge.h",
+        "presence_combiner.h",
     ],
     local_defines = ["AROLLA_IMPLEMENTATION"],
     deps = [
@@ -39,6 +41,7 @@ cc_library(
         "//arolla/util",
         "//arolla/util:status_backport",
         "@com_google_absl//absl/base:core_headers",
+        "@com_google_absl//absl/container:inlined_vector",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:statusor",
@@ -72,6 +75,18 @@ cc_test(
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/types:span",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "presence_combiner_test",
+    srcs = ["presence_combiner_test.cc"],
+    deps = [
+        ":dense_array",
+        "//arolla/util",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
     ],
 )
