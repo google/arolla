@@ -14,26 +14,39 @@
 //
 #include "arolla/qexpr/operators/strings/join.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/container/inlined_vector.h"
+#include "absl/status/status.h"
 #include "arolla/util/status_macros_backport.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_join.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
+#include "arolla/array/qtype/types.h"
+#include "arolla/dense_array/dense_array.h"
+#include "arolla/dense_array/presence_combiner.h"
+#include "arolla/dense_array/qtype/types.h"
 #include "arolla/memory/frame.h"
 #include "arolla/memory/optional_value.h"
 #include "arolla/qexpr/bound_operators.h"
 #include "arolla/qexpr/eval_context.h"
 #include "arolla/qexpr/operator_errors.h"
 #include "arolla/qexpr/operators.h"
+#include "arolla/qexpr/operators/strings/dense_array_variadic_util.h"
 #include "arolla/qtype/base_types.h"
 #include "arolla/qtype/optional_qtype.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/qtype_traits.h"
+#include "arolla/qtype/standard_type_properties/common_qtype.h"
+#include "arolla/qtype/standard_type_properties/properties.h"
+#include "arolla/qtype/typed_slot.h"
 #include "arolla/util/bytes.h"
 #include "arolla/util/text.h"
 
@@ -75,7 +88,49 @@ class JoinBoundOperator : public BoundOperator {
   Slot<StringType> output_slot_;
 };
 
-// Operator implementation for join of scalar parts.
+template <class StringType>
+absl::StatusOr<std::unique_ptr<BoundOperator>> BindDenseArrayJoin(
+    Slot<StringType> delimiter_slot, absl::Span<const TypedSlot> part_slots,
+    TypedSlot typed_output_slot) {
+  ASSIGN_OR_RETURN(Slot<DenseArray<StringType>> output_slot,
+                   typed_output_slot.ToSlot<DenseArray<StringType>>());
+  std::vector<ScalarOrDenseArraySlot<StringType>> bound_part_slots;
+  bound_part_slots.reserve(part_slots.size());
+  for (const TypedSlot& slot : part_slots) {
+    ASSIGN_OR_RETURN(ScalarOrDenseArraySlot<StringType> bound_slot,
+                     BindScalarOrDenseArraySlot<StringType>(slot));
+    bound_part_slots.push_back(bound_slot);
+  }
+  return MakeBoundOperator(
+      [delimiter_slot, part_slots = std::move(bound_part_slots), output_slot](
+          EvaluationContext* ctx, FramePtr frame) -> absl::Status {
+        const absl::string_view delimiter = frame.Get(delimiter_slot);
+        DenseArrayPresenceCombiner presence;
+        absl::InlinedVector<ScalarOrDenseArray<StringType>, 8> parts;
+        parts.reserve(part_slots.size());
+        for (const ScalarOrDenseArraySlot<StringType>& slot : part_slots) {
+          ASSIGN_OR_RETURN(ScalarOrDenseArray<StringType> part,
+                           ReadScalarOrDenseArray(slot, frame, presence));
+          parts.push_back(part);
+        }
+        ASSIGN_OR_RETURN(DenseArrayPresenceCombiner::Result combined_presence,
+                         presence.Build(&ctx->buffer_factory()));
+        ASSIGN_OR_RETURN(
+            DenseArray<StringType> result,
+            BuildStringDenseArray<StringType>(
+                std::move(combined_presence), &ctx->buffer_factory(),
+                [&](int64_t row, std::string& out) {
+                  for (size_t i = 0; i < parts.size(); ++i) {
+                    if (i > 0) out.append(delimiter);
+                    out.append(parts[i][row]);
+                  }
+                }));
+        frame.Set(output_slot, std::move(result));
+        return absl::OkStatus();
+      });
+}
+
+// Operator implementation for join of scalar, optional, or DenseArray parts.
 template <class StringType>
 class JoinOperator : public QExprOperator {
  public:
@@ -87,6 +142,10 @@ class JoinOperator : public QExprOperator {
       TypedSlot typed_output_slot) const final {
     ASSIGN_OR_RETURN(Slot<StringType> delimiter_slot,
                      typed_input_slots[0].ToSlot<StringType>());
+    if (IsDenseArrayQType(typed_output_slot.GetType())) {
+      return BindDenseArrayJoin<StringType>(
+          delimiter_slot, typed_input_slots.subspan(1), typed_output_slot);
+    }
     std::vector<Slot<StringType>> part_slots;
     part_slots.reserve(typed_input_slots.size() - 1);
 
@@ -128,25 +187,19 @@ class JoinOperator : public QExprOperator {
 template <class StringType>
 absl::StatusOr<OperatorPtr> GetJoinOperator(
     absl::Span<const QTypePtr> input_types) {
-  bool has_optional =
-      std::any_of(input_types.begin(), input_types.end(),
-                  [](QTypePtr qtype) { return IsOptionalQType(qtype); });
-  const QTypePtr part_type = DecayOptionalQType(input_types[1]);
-  QTypePtr output_type = part_type;
-  if (has_optional) {
-    ASSIGN_OR_RETURN(output_type, ToOptionalQType(output_type));
+  const QTypePtr scalar_qtype = GetQType<StringType>();
+  const QTypePtr output_type = BroadcastQType(input_types, scalar_qtype);
+  if (output_type == nullptr || IsArrayQType(output_type)) {
+    return OperatorNotDefinedError(kJoinOperatorName, input_types);
   }
-
-  auto scalar_qtype = GetQType<StringType>();
-  if (part_type == scalar_qtype) {
-    return OperatorPtr(
-        std::make_unique<JoinOperator<StringType>>(input_types, output_type));
-  } else {
+  if (GetScalarQTypeOrNull(input_types[1]) != scalar_qtype) {
     return OperatorNotDefinedError(
         kJoinOperatorName, input_types,
         absl::StrFormat("with a separator of type %s, joined parts must be %s",
                         scalar_qtype->name(), scalar_qtype->name()));
   }
+  return OperatorPtr(
+      std::make_unique<JoinOperator<StringType>>(input_types, output_type));
 }
 
 absl::StatusOr<OperatorPtr> JoinOperatorFamily::DoGetOperator(
@@ -163,9 +216,9 @@ absl::StatusOr<OperatorPtr> JoinOperatorFamily::DoGetOperator(
                         input_types[0]->name()));
   }
 
-  const QTypePtr part_type = DecayOptionalQType(input_types[1]);
+  const QTypePtr part_type = GetScalarQTypeOrNull(input_types[1]);
   for (const QTypePtr t : input_types.subspan(2)) {
-    if (DecayOptionalQType(t) != part_type) {
+    if (GetScalarQTypeOrNull(t) != part_type) {
       return OperatorNotDefinedError(kJoinOperatorName, input_types,
                                      "joined parts must have same type.");
     }

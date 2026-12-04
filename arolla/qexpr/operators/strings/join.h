@@ -56,10 +56,12 @@ class JoinOperatorFamily : public OperatorFamily {
   // Get join operator for the given parameter types. First parameter is
   // delimiter, which must be TEXT or BYTES. The remaining parameters are
   // the parameters to be joined and must be either the same type as the
-  // delimiter, or the corresponding optional type.
+  // delimiter, the corresponding optional type, or the corresponding DenseArray
+  // type.
   //
-  // The result type will be either the same as the delimiter type, or
-  // optional wrapped with delimiter type.
+  // The result type will be the corresponding DenseArray type if any joined
+  // part is a DenseArray, otherwise optional if any part is optional, otherwise
+  // the delimiter type.
   absl::StatusOr<OperatorPtr> DoGetOperator(
       absl::Span<const QTypePtr> input_types, QTypePtr output_type) const final;
 };

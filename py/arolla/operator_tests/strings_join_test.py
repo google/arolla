@@ -74,6 +74,20 @@ class StringsJoinTest(parameterized.TestCase, backend_test_base.SelfEvalMixin):
     with self.assertRaises(TypeError):
       _ = M.strings.join()
 
+  def test_dense_array_lowers_without_core_map(self):
+    self.require_self_eval_is_called = False
+    for args in (
+        (arolla.dense_array_text(['a', None]), 'b'),
+        (arolla.dense_array_bytes([b'a', None]), b'b'),
+    ):
+      expr = M.strings.join(*args)
+      op_names = {
+          node.op.display_name
+          for node in arolla.abc.post_order(arolla.abc.to_lowest(expr))
+          if node.op is not None
+      }
+      self.assertNotIn('core.map', op_names)
+
 
 if __name__ == '__main__':
   absltest.main()

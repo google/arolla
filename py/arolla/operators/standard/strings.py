@@ -31,7 +31,7 @@ static_decode = arolla.abc.lookup_operator('strings.static_decode')
 # go/keep-sorted end
 
 
-def _lift_dynamically(op):
+def _lift_dynamically(op=None, *, support_dense_array=False):
   """Extends a scalar backend operator to support arrays dynamically.
 
   This is an alternative to lift_to_array/lift_to_dense_array in BUILD file. The
@@ -46,10 +46,16 @@ def _lift_dynamically(op):
 
   Args:
     op: operator to lift.
+    support_dense_array: if True, DenseArray arguments are passed directly to
+      `op` instead of being lowered through `core.map`.
 
   Returns:
     lifted operator.
   """
+  if op is None:
+    return functools.partial(
+        _lift_dynamically, support_dense_array=support_dense_array
+    )
 
   @arolla.optools.as_lambda_operator(f'{op.display_name}.lifted')
   def lifted(*args):
@@ -59,16 +65,21 @@ def _lift_dynamically(op):
   sig = arolla.abc.get_operator_signature(op)
   if not sig.parameters:
     raise ValueError('cannot lift an operator with no parameters')
+
+  is_mapped_qtype = (
+      arolla.LambdaOperator(M_qtype.get_shape_qtype(P.x) == M_qtype.ARRAY_SHAPE)
+      if support_dense_array
+      else M_qtype.is_array_qtype
+  )
+
   conditions = []
   for param in sig.parameters:
     if param.kind == 'positional-or-keyword':
-      conditions.append(~M_qtype.is_array_qtype(P[param.name]))
+      conditions.append(~is_mapped_qtype(P[param.name]))
     elif param.kind == 'variadic-positional':
       conditions.append(
           ~M_seq.any_(
-              M_seq.map_(
-                  M_qtype.is_array_qtype, M_qtype.get_field_qtypes(P.args)
-              )
+              M_seq.map_(is_mapped_qtype, M_qtype.get_field_qtypes(P.args))
           )
       )
     else:
@@ -1262,13 +1273,14 @@ def join_with_separator(sep, arg0, *args):
       'strings._join_with_separator',
       qtype_constraints=[
           (
-              ~M_qtype.is_array_qtype(
+              M_qtype.get_shape_qtype(
                   M_seq.reduce(
                       M_qtype.common_qtype,
                       M_qtype.get_field_qtypes(P.args),
                       P.arg0,
                   )
-              ),
+              )
+              != M_qtype.ARRAY_SHAPE,
               'disabled',
           ),
       ],
@@ -1280,7 +1292,10 @@ def join_with_separator(sep, arg0, *args):
     raise NotImplementedError('provided by backend')
 
   return M_core.apply_varargs(
-      _lift_dynamically(_join_with_separator), sep, arg0, args
+      _lift_dynamically(_join_with_separator, support_dense_array=True),
+      sep,
+      arg0,
+      args,
   )
 
 

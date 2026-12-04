@@ -14,6 +14,7 @@
 //
 #include "arolla/qexpr/operators/strings/join.h"
 
+#include <optional>
 #include <tuple>
 #include <type_traits>
 
@@ -22,6 +23,8 @@
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
+#include "arolla/dense_array/dense_array.h"
+#include "arolla/dense_array/qtype/types.h"
 #include "arolla/memory/optional_value.h"
 #include "arolla/qexpr/operators.h"
 #include "arolla/qtype/base_types.h"
@@ -148,6 +151,45 @@ using BytesEvalFunctor = std::tuple<Bytes, std::bool_constant<true>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(BytesFunctor, JoinStringsTest, BytesEvalFunctor);
 using TextEvalFunctor = std::tuple<Bytes, std::bool_constant<true>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(TextFunctor, JoinStringsTest, TextEvalFunctor);
+
+TEST(JoinDenseArrayTest, MixedTextAndBytesAndEdgeCases) {
+  auto a = CreateDenseArray<Text>({Text("a"), std::nullopt, Text("c")});
+  auto b = CreateDenseArray<Text>({Text("1"), Text("2"), std::nullopt});
+  EXPECT_THAT(InvokeOperator<DenseArray<Text>>(
+                  "strings._join_with_separator", Text("/"), a, Text("mid"),
+                  OptionalValue<Text>(Text("opt")), b),
+              IsOkAndHolds(::testing::ElementsAre("a/mid/opt/1", std::nullopt,
+                                                  std::nullopt)));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Text>>("strings._join_with_separator",
+                                       Text("/"), a, OptionalValue<Text>{}, b),
+      IsOkAndHolds(
+          ::testing::ElementsAre(std::nullopt, std::nullopt, std::nullopt)));
+
+  auto bytes_sliced = CreateDenseArray<Bytes>(
+                          {Bytes("skip"), Bytes("x"), std::nullopt, Bytes("z")})
+                          .Slice(1, 3);
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>("strings._join_with_separator",
+                                        Bytes("-"), bytes_sliced, Bytes("end")),
+      IsOkAndHolds(::testing::ElementsAre("x-end", std::nullopt, "z-end")));
+  EXPECT_THAT(InvokeOperator<DenseArray<Bytes>>("strings._join_with_separator",
+                                                Bytes("-"), bytes_sliced),
+              IsOkAndHolds(::testing::ElementsAre("x", std::nullopt, "z")));
+
+  EXPECT_THAT(InvokeOperator<DenseArray<Text>>("strings._join_with_separator",
+                                               Text("/"), DenseArray<Text>{}),
+              IsOkAndHolds(::testing::ElementsAre()));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Text>>("strings._join_with_separator",
+                                       Text("/"), DenseArray<Text>{}, a),
+      StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Text>>("strings._join_with_separator",
+                                       Text("/"), OptionalValue<Text>{}, a,
+                                       CreateDenseArray<Text>({Text("1")})),
+      StatusIs(absl::StatusCode::kInvalidArgument));
+}
 
 }  // namespace
 }  // namespace arolla

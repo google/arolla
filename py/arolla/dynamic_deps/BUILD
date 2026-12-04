@@ -172,6 +172,7 @@ cc_shared_library(
     deps = [
         "//arolla/codegen/operator_package",
         "//arolla/codegen/operator_package:operator_package_cc_proto",
+        "//arolla/dense_array",
         "//arolla/expr",
         "//arolla/expr/eval",
         "//arolla/expr/operators:bootstrap",

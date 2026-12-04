@@ -178,6 +178,7 @@ cc_library(
         "//arolla/memory",
         "//arolla/qexpr",
         "//arolla/qtype",
+        "//arolla/qtype/standard_type_properties",
         "//arolla/qtype/strings",
         "//arolla/util",
         "//arolla/util:status_backport",
@@ -826,6 +827,8 @@ cc_test(
     deps = [
         ":lib",
         ":strings",
+        "//arolla/dense_array",
+        "//arolla/dense_array/qtype",
         "//arolla/memory",
         "//arolla/qexpr",
         "//arolla/qtype",
