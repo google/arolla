@@ -160,6 +160,7 @@ cc_library(
     ],
     hdrs = [
         "array_traits.h",
+        "dense_array_variadic_util.h",
         "find.h",
         "findall_regex.h",
         "format.h",
@@ -180,6 +181,7 @@ cc_library(
         "//arolla/qtype/strings",
         "//arolla/util",
         "//arolla/util:status_backport",
+        "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/base:no_destructor",
         "@com_google_absl//absl/base:nullability",
         "@com_google_absl//absl/container:flat_hash_map",
@@ -797,6 +799,23 @@ cc_test(
         "//arolla/util/testing",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "dense_array_variadic_util_test",
+    srcs = ["dense_array_variadic_util_test.cc"],
+    deps = [
+        ":lib",
+        "//arolla/dense_array",
+        "//arolla/dense_array/qtype",
+        "//arolla/memory",
+        "//arolla/qtype",
+        "//arolla/util",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_matchers",
+        "@com_google_absl//absl/strings",
         "@com_google_googletest//:gtest_main",
     ],
 )
