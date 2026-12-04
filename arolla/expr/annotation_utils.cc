@@ -19,8 +19,8 @@
 
 #include "absl/base/nullability.h"
 #include "absl/log/check.h"
-#include "arolla/util/status_macros_backport.h"
 #include "absl/status/status.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/string_view.h"
@@ -150,8 +150,19 @@ ExprNodePtr absl_nullable ReadExportAnnotationValue(  // clang-format hint
   return nullptr;
 }
 
-absl::Status VerifySourceLocationType(
-    QTypePtr absl_nullable source_location_type) {
+absl::Status VerifySourceLocationType(QTypePtr
+                                      absl_nullable source_location_type) {
+  // Fast path for the canonical source location qtype.
+  static const QTypePtr canonical_source_location_type =
+      MakeNamedTupleQType(
+          {"function_name", "file_name", "line", "column", "line_text"},
+          MakeTupleQType({GetQType<Text>(), GetQType<Text>(),
+                          GetQType<int32_t>(), GetQType<int32_t>(),
+                          GetQType<Text>()}))
+          .value();  // NOLINT
+  if (source_location_type == canonical_source_location_type) {
+    return absl::OkStatus();
+  }
   if (source_location_type == nullptr) {
     return absl::InvalidArgumentError(
         "expected a source location namedtuple, got nullptr");

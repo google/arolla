@@ -20,8 +20,13 @@
 #include "benchmark/benchmark.h"
 #include "absl/log/check.h"
 #include "absl/strings/str_format.h"
+#include "absl/strings/string_view.h"
+#include "arolla/dense_array/edge.h"
+#include "arolla/dense_array/qtype/types.h"
 #include "arolla/expr/expr.h"
 #include "arolla/expr/expr_node.h"
+#include "arolla/expr/registered_expr_operator.h"
+#include "arolla/qtype/qtype_traits.h"
 #include "arolla/util/init_arolla.h"
 
 namespace arolla::expr {
@@ -49,6 +54,34 @@ void BM_AddN_Create(benchmark::State& state) {
 }
 
 BENCHMARK(BM_AddN_Create)->Range(1, 10000);
+
+void BindLambdaWithSourceLocations(benchmark::State& state,
+                                   absl::string_view op_name) {
+  InitArolla();
+  auto op = *LookupOperator(op_name);
+  ExprNodePtr x = Leaf("x");
+  ExprNodePtr into = Leaf("into");
+  if (state.range(0)) {
+    x = *CallOp("annotation.qtype", {x, Literal(GetDenseArrayQType<float>())});
+    into = *CallOp("annotation.qtype",
+                   {into, Literal(GetQType<DenseArrayEdge>())});
+  }
+  for (auto _ : state) {
+    auto expr = *CallOp(op, {x, into});
+    benchmark::DoNotOptimize(expr);
+  }
+}
+
+void BM_MathSum_Create(benchmark::State& state) {
+  BindLambdaWithSourceLocations(state, "math.sum");
+}
+
+void BM_MathCumSum_Create(benchmark::State& state) {
+  BindLambdaWithSourceLocations(state, "math.cum_sum");
+}
+
+BENCHMARK(BM_MathSum_Create)->Arg(0)->Arg(1);
+BENCHMARK(BM_MathCumSum_Create)->Arg(0)->Arg(1);
 
 }  // namespace
 }  // namespace arolla::expr

@@ -381,6 +381,18 @@ TEST(AnnotationUtilsTest, VerifySourceLocationType) {
     EXPECT_OK(VerifySourceLocationType(loc.GetType()));
   }
   {
+    // Non-canonical field order.
+    ASSERT_OK_AND_ASSIGN(
+        auto loc, MakeNamedTuple({"line", "column", "function_name",
+                                  "file_name", "line_text"},
+                                 {TypedValue::FromValue(int32_t{57}),
+                                  TypedValue::FromValue(int32_t{2}),
+                                  TypedValue::FromValue(Text("func")),
+                                  TypedValue::FromValue(Text("file.py")),
+                                  TypedValue::FromValue(Text("x = 5 + 7"))}));
+    EXPECT_OK(VerifySourceLocationType(loc.GetType()));
+  }
+  {
     // Missing "line" field
     ASSERT_OK_AND_ASSIGN(
         auto loc, MakeNamedTuple({"function_name", "file_name", "column",
