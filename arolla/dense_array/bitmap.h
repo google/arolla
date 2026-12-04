@@ -94,21 +94,50 @@ inline bool AreAllBitsUnset(const Word* bitmap, int64_t bitCount) {
          ((*bitmap >> suffixBitCount) << suffixBitCount) == *bitmap;
 }
 
+namespace bitmap_internal {
+
+// Intersects two aligned bitmaps into a disjoint output buffer.
+ABSL_ATTRIBUTE_ALWAYS_INLINE
+inline void IntersectWords(const Word* a, const Word* b, Word* __restrict res,
+                           int64_t size) {
+  for (int64_t i = 0; i < size; ++i) {
+    res[i] = a[i] & b[i];
+  }
+}
+
+// Intersects two bitmaps into a disjoint output buffer, shifting the second
+// right by offset (second bit offset minus first, required to be positive).
+// Reads word pairs up to the second-to-last word of the second bitmap, then
+// handles its final word separately.
+ABSL_ATTRIBUTE_ALWAYS_INLINE
+inline void IntersectShiftedWords(const Word* first, const Word* second,
+                                  Word* __restrict res, int64_t size1,
+                                  int64_t size2, int offset) {
+  const int64_t full = std::min(size1, size2 - 1);
+  for (int64_t i = 0; i < full; ++i) {
+    Word second_shifted =
+        (second[i] >> offset) | (second[i + 1] << (kWordBitCount - offset));
+    res[i] = first[i] & second_shifted;
+  }
+  if (size2 > 0 && size2 - 1 < size1) {
+    res[size2 - 1] = first[size2 - 1] & (second[size2 - 1] >> offset);
+  }
+}
+
+}  // namespace bitmap_internal
+
+// Intersects two equal-sized bitmaps into result, which must not alias a or b.
 ABSL_ATTRIBUTE_ALWAYS_INLINE
 inline void Intersect(const Bitmap& a, const Bitmap& b,
                       absl::Span<Word> result) {
   DCHECK_EQ(a.size(), b.size());
   DCHECK_EQ(a.size(), result.size());
-  Word* res = result.begin();
-  const Word* ra = a.begin();
-  const Word* rb = b.begin();
-  for (int64_t i = 0; i < a.size(); ++i) {
-    res[i] = ra[i] & rb[i];
-  }
+  bitmap_internal::IntersectWords(a.begin(), b.begin(), result.begin(),
+                                  result.size());
 }
 
-// Intersect two bitmaps.
-// Resulted bitmap will have bit offset = std::min(bit_offset_a, bit_offset_b).
+// Intersects two bitmaps into result, which must not alias a or b.
+// The output bitmap has bit offset equal to the minimum of the input offsets.
 ABSL_ATTRIBUTE_ALWAYS_INLINE
 inline void Intersect(const Bitmap& a, const Bitmap& b, int bit_offset_a,
                       int bit_offset_b, absl::Span<Word> result) {
@@ -116,7 +145,6 @@ inline void Intersect(const Bitmap& a, const Bitmap& b, int bit_offset_a,
   if (bit_offset_a == bit_offset_b) {
     Intersect(a, b, result);
   } else {
-    Word* res = result.begin();
     const Word* first = a.begin();
     const Word* second = b.begin();
     int64_t size1 = a.size();
@@ -127,15 +155,9 @@ inline void Intersect(const Bitmap& a, const Bitmap& b, int bit_offset_a,
       size1 = b.size();
       size2 = a.size();
     }
-    const int offset = std::abs(bit_offset_b - bit_offset_a);
-    for (int64_t i = 0; i < std::min(size1, size2 - 1); ++i) {
-      Word second_shifted =
-          (second[i] >> offset) | (second[i + 1] << (kWordBitCount - offset));
-      res[i] = first[i] & second_shifted;
-    }
-    if (size2 > 0 && size2 - 1 < size1) {
-      res[size2 - 1] = first[size2 - 1] & (second[size2 - 1] >> offset);
-    }
+    bitmap_internal::IntersectShiftedWords(
+        first, second, result.begin(), size1, size2,
+        std::abs(bit_offset_b - bit_offset_a));
   }
 }
 
