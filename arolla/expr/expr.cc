@@ -24,6 +24,7 @@
 #include "absl/algorithm/container.h"
 #include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/container/inlined_vector.h"
 #include "absl/status/status.h"
 #include "arolla/util/status_macros_backport.h"
 #include "absl/status/statusor.h"
@@ -97,8 +98,13 @@ bool AreExprAttributesTheSame(
 absl::StatusOr<ExprNodePtr absl_nonnull> MakeOpNode(
     ExprOperatorPtr absl_nonnull op,
     std::vector<ExprNodePtr absl_nonnull> deps) {
+  absl::InlinedVector<ExprAttributes, 4> dep_attrs;
+  dep_attrs.reserve(deps.size());
+  for (const auto& dep : deps) {
+    dep_attrs.push_back(dep->attr());
+  }
   ASSIGN_OR_RETURN(
-      auto output_attr, op->InferAttributes(GetExprAttrs(deps)),
+      auto output_attr, op->InferAttributes(dep_attrs),
       WithNote(_, absl::StrCat("While constructing a node with operator ",
                                op->display_name(), " and dependencies {",
                                absl::StrJoin(deps, ", ", ExprNodeFormatter()),

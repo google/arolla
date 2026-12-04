@@ -252,7 +252,7 @@ absl::StatusOr<std::vector<ExprNodePtr absl_nonnull>> BindArguments(
   }
   std::vector<absl::string_view> missing_arguments;
   absl::flat_hash_set<absl::string_view> used_kwargs;
-  used_kwargs.reserve(args.size() + kwargs.size());
+  used_kwargs.reserve(kwargs.size());
   for (; paramIdx < signature.parameters.size(); ++paramIdx) {
     const auto& param = signature.parameters[paramIdx];
     if (param.kind == Param::Kind::kPositionalOrKeyword) {
