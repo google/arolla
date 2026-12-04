@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 #include "benchmark/benchmark.h"
 #include "absl/types/span.h"
@@ -159,6 +160,86 @@ void BM_MakeNamedTupleNoFieldsFingerprint(benchmark::State& state) {
 }
 
 BENCHMARK(BM_MakeNamedTupleNoFieldsFingerprint);
+
+// CompoundValueBuilder
+
+template <class T>
+void BM_CompoundValueBuilderFromValue(benchmark::State& state) {
+  const size_t n = state.range(0);
+  const QTypePtr tuple_qtype =
+      MakeTupleQType(std::vector<QTypePtr>(n, GetQType<T>()));
+  T v{};
+  benchmark::DoNotOptimize(v);
+  for (auto _ : state) {
+    CompoundValueBuilder builder(tuple_qtype);
+    for (size_t i = 0; i < n; ++i) {
+      benchmark::DoNotOptimize(builder.AddField(v));
+    }
+    benchmark::DoNotOptimize(std::move(builder).Build());
+  }
+}
+
+BENCHMARK(BM_CompoundValueBuilderFromValue<int32_t>)->Arg(1)->Arg(8)->Arg(64);
+BENCHMARK(BM_CompoundValueBuilderFromValue<Bytes>)->Arg(1)->Arg(8)->Arg(64);
+
+template <class T>
+void BM_CompoundValueBuilderFromRef(benchmark::State& state) {
+  const size_t n = state.range(0);
+  const QTypePtr tuple_qtype =
+      MakeTupleQType(std::vector<QTypePtr>(n, GetQType<T>()));
+  T v{};
+  auto ref = TypedRef::FromValue(v);
+  for (auto _ : state) {
+    benchmark::DoNotOptimize(ref);
+    CompoundValueBuilder builder(tuple_qtype);
+    for (size_t i = 0; i < n; ++i) {
+      benchmark::DoNotOptimize(builder.AddField(ref));
+    }
+    benchmark::DoNotOptimize(std::move(builder).Build());
+  }
+}
+
+BENCHMARK(BM_CompoundValueBuilderFromRef<int32_t>)->Arg(1)->Arg(8)->Arg(64);
+BENCHMARK(BM_CompoundValueBuilderFromRef<Bytes>)->Arg(1)->Arg(8)->Arg(64);
+
+void BM_CompoundValueBuilderFromValueLongBytes(benchmark::State& state) {
+  const size_t n = state.range(0);
+  const QTypePtr tuple_qtype =
+      MakeTupleQType(std::vector<QTypePtr>(n, GetQType<Bytes>()));
+  Bytes v("Very long string that exceed short string optimization!");
+  for (auto _ : state) {
+    benchmark::DoNotOptimize(v);
+    CompoundValueBuilder builder(tuple_qtype);
+    for (size_t i = 0; i < n; ++i) {
+      benchmark::DoNotOptimize(builder.AddField(v));
+    }
+    benchmark::DoNotOptimize(std::move(builder).Build());
+  }
+}
+
+BENCHMARK(BM_CompoundValueBuilderFromValueLongBytes)->Arg(1)->Arg(8)->Arg(64);
+
+// Note: Each iteration constructs fresh Bytes objects inside the loop, so this
+// measures allocation plus move and destruction (one allocation per field when
+// moved, versus two if copied). Because of that per-field allocation, the
+// absolute times are not directly comparable to the lvalue benchmark above,
+// which constructs the input once outside the loop.
+void BM_CompoundValueBuilderFromRValueLongBytes(benchmark::State& state) {
+  const size_t n = state.range(0);
+  const QTypePtr tuple_qtype =
+      MakeTupleQType(std::vector<QTypePtr>(n, GetQType<Bytes>()));
+  for (auto _ : state) {
+    CompoundValueBuilder builder(tuple_qtype);
+    for (size_t i = 0; i < n; ++i) {
+      auto v = Bytes("Very long string that exceed short string optimization!");
+      benchmark::DoNotOptimize(v);
+      benchmark::DoNotOptimize(builder.AddField(std::move(v)));
+    }
+    benchmark::DoNotOptimize(std::move(builder).Build());
+  }
+}
+
+BENCHMARK(BM_CompoundValueBuilderFromRValueLongBytes)->Arg(1)->Arg(8)->Arg(64);
 
 }  // namespace
 }  // namespace arolla
