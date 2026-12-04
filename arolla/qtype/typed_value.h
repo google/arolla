@@ -184,7 +184,7 @@ class CompoundValueBuilder {
   absl::Status AddField(TypedRef field);
   absl::Status AddField(const TypedValue& field);
   template <typename T>
-  absl::Status AddField(const T& field);
+  absl::Status AddField(T&& field);
 
   // Finalizes and returns the built compound TypedValue. Returns an error if
   // the builder has already been built or moved from, or if any fields are
@@ -195,6 +195,11 @@ class CompoundValueBuilder {
   struct ImplDeleter {
     void operator()(TypedValue::Impl* absl_nonnull impl) const noexcept;
   };
+
+  // Infers and returns the appropriate error status for a failed AddField call
+  // based on the current builder state and the given field QType.
+  ABSL_ATTRIBUTE_COLD absl::Status AddFieldError(
+      QTypePtr absl_nonnull field_qtype) const;
 
   std::unique_ptr<TypedValue::Impl, ImplDeleter> impl_;
   size_t next_field_ = 0;
@@ -441,8 +446,30 @@ inline absl::Status CompoundValueBuilder::AddField(const TypedValue& field) {
 }
 
 template <typename T>
-absl::Status CompoundValueBuilder::AddField(const T& field) {
-  return AddField(TypedRef::FromValue(field));
+absl::Status CompoundValueBuilder::AddField(T&& field) {
+  using V = std::decay_t<T>;
+  if constexpr (std::is_same_v<V, TypedRef>) {
+    return AddField(static_cast<TypedRef>(field));
+  } else if constexpr (std::is_same_v<V, TypedValue>) {
+    return AddField(field.AsRef());
+  } else if constexpr (std::is_assignable_v<V&, T&&>) {
+    static const QTypePtr field_qtype = GetQType<V>();
+    if (impl_ != nullptr) [[likely]] {
+      const auto& field_slots = impl_->qtype->type_fields();
+      if (next_field_ < field_slots.size()) [[likely]] {
+        const TypedSlot& slot = field_slots[next_field_];
+        if (field_qtype == slot.GetType()) [[likely]] {
+          ++next_field_;
+          *reinterpret_cast<V*>(static_cast<char*>(impl_->data) +
+                                slot.byte_offset()) = std::forward<T>(field);
+          return absl::OkStatus();
+        }
+      }
+    }
+    return AddFieldError(field_qtype);
+  } else {
+    return AddField(TypedRef::FromValue(field));
+  }
 }
 }  // namespace arolla
 

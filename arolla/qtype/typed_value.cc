@@ -19,6 +19,7 @@
 #include <new>  // IWYU pragma: keep
 #include <utility>
 
+#include "absl/base/attributes.h"
 #include "absl/base/call_once.h"
 #include "absl/base/nullability.h"
 #include "absl/log/check.h"
@@ -140,27 +141,20 @@ CompoundValueBuilder::CompoundValueBuilder(QTypePtr absl_nonnull compound_qtype)
 }
 
 absl::Status CompoundValueBuilder::AddField(TypedRef field) {
-  if (impl_ == nullptr) [[unlikely]] {
-    return absl::FailedPreconditionError(
-        "CompoundValueBuilder has already been built or moved from");
+  if (impl_ != nullptr) [[likely]] {
+    const auto& field_slots = impl_->qtype->type_fields();
+    if (next_field_ < field_slots.size()) [[likely]] {
+      const TypedSlot& slot = field_slots[next_field_];
+      if (field.GetType() == slot.GetType()) [[likely]] {
+        ++next_field_;
+        slot.GetType()->UnsafeCopy(
+            field.GetRawPointer(),
+            static_cast<char*>(impl_->data) + slot.byte_offset());
+        return absl::OkStatus();
+      }
+    }
   }
-  const auto& field_slots = impl_->qtype->type_fields();
-  if (next_field_ >= field_slots.size()) [[unlikely]] {
-    return absl::InvalidArgumentError(
-        absl::StrFormat("expected %d values, got more; compound_qtype=%s",
-                        field_slots.size(), impl_->qtype->name()));
-  }
-  const TypedSlot& slot = field_slots[next_field_];
-  if (field.GetType() != slot.GetType()) [[unlikely]] {
-    return absl::InvalidArgumentError(absl::StrFormat(
-        "expected fields[%d]: %s, got %s; compound_qtype=%s", next_field_,
-        slot.GetType()->name(), field.GetType()->name(), impl_->qtype->name()));
-  }
-  ++next_field_;
-  slot.GetType()->UnsafeCopy(
-      field.GetRawPointer(),
-      static_cast<char*>(impl_->data) + slot.byte_offset());
-  return absl::OkStatus();
+  return AddFieldError(field.GetType());
 }
 
 absl::StatusOr<TypedValue> CompoundValueBuilder::Build() && {
@@ -175,6 +169,25 @@ absl::StatusOr<TypedValue> CompoundValueBuilder::Build() && {
                         field_slots.size(), next_field_, impl_->qtype->name()));
   }
   return TypedValue(impl_.release());
+}
+
+ABSL_ATTRIBUTE_COLD absl::Status CompoundValueBuilder::AddFieldError(
+    QTypePtr absl_nonnull field_qtype) const {
+  if (impl_ == nullptr) {
+    return absl::FailedPreconditionError(
+        "CompoundValueBuilder has already been built or moved from");
+  }
+  const auto& field_slots = impl_->qtype->type_fields();
+  if (next_field_ >= field_slots.size()) {
+    return absl::InvalidArgumentError(
+        absl::StrFormat("expected %d values, got more; compound_qtype=%s",
+                        field_slots.size(), impl_->qtype->name()));
+  }
+  const TypedSlot& slot = field_slots[next_field_];
+  DCHECK_NE(field_qtype, slot.GetType());
+  return absl::InvalidArgumentError(absl::StrFormat(
+      "expected fields[%d]: %s, got %s; compound_qtype=%s", next_field_,
+      slot.GetType()->name(), field_qtype->name(), impl_->qtype->name()));
 }
 
 }  // namespace arolla

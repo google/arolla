@@ -27,9 +27,11 @@
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
+#include "arolla/memory/optional_value.h"
 #include "arolla/qtype/base_types.h"
 #include "arolla/qtype/derived_qtype.h"
 #include "arolla/qtype/named_field_qtype.h"
+#include "arolla/qtype/optional_qtype.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/qtype_traits.h"
 #include "arolla/qtype/typed_ref.h"
@@ -162,6 +164,10 @@ TEST(TupleQType, CompoundValueBuilder) {
                 StatusIs(absl::StatusCode::kInvalidArgument,
                          HasSubstr("expected fields[1]: FLOAT32, got INT32; "
                                    "compound_qtype=tuple<INT32,FLOAT32>")));
+    EXPECT_THAT(builder.AddField(TypedRef::FromValue(int32_t{3})),
+                StatusIs(absl::StatusCode::kInvalidArgument,
+                         HasSubstr("expected fields[1]: FLOAT32, got INT32; "
+                                   "compound_qtype=tuple<INT32,FLOAT32>")));
     ASSERT_OK(builder.AddField(3.14f));
     EXPECT_THAT(builder.AddField(int32_t{4}),
                 StatusIs(absl::StatusCode::kInvalidArgument,
@@ -179,6 +185,35 @@ TEST(TupleQType, CompoundValueBuilder) {
     ASSERT_OK(moved.AddField(int32_t{1}));
     ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(moved).Build());
     EXPECT_THAT(value.GetField(0).As<int32_t>(), IsOkAndHolds(1));
+  }
+  {  // In-place move avoids copying heap buffer.
+    Bytes bytes("a long string literal to ensure memory allocation");
+    const char* raw_data_ptr = bytes.data();
+    CompoundValueBuilder builder(MakeTupleQType({GetQType<Bytes>()}));
+    ASSERT_OK(builder.AddField(std::move(bytes)));
+    ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(builder).Build());
+    EXPECT_EQ(value.GetField(0).UnsafeAs<Bytes>().data(), raw_data_ptr);
+  }
+  {  // Partial initialization with non-trivial fields cleans up safely.
+    const QTypePtr qtype =
+        MakeTupleQType({GetQType<Bytes>(), GetQType<Bytes>()});
+    CompoundValueBuilder builder(qtype);
+    ASSERT_OK(builder.AddField(
+        Bytes("a long string literal to ensure memory allocation")));
+    EXPECT_THAT(std::move(builder).Build(),
+                StatusIs(absl::StatusCode::kInvalidArgument));
+  }
+  {  // SimpleQType compound with upfront initialization and in-place move.
+    Bytes bytes("a long string literal to ensure memory allocation");
+    const char* raw_data_ptr = bytes.data();
+    CompoundValueBuilder builder(GetOptionalQType<Bytes>());
+    ASSERT_OK(builder.AddField(true));
+    ASSERT_OK(builder.AddField(std::move(bytes)));
+    ASSERT_OK_AND_ASSIGN(TypedValue value, std::move(builder).Build());
+    ASSERT_OK_AND_ASSIGN(const OptionalValue<Bytes>& opt,
+                         value.As<OptionalValue<Bytes>>());
+    EXPECT_TRUE(opt.present);
+    EXPECT_EQ(opt.value.data(), raw_data_ptr);
   }
 }
 
