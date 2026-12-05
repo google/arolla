@@ -71,6 +71,8 @@ class OperatorsContainerTest(absltest.TestCase):
     m = containers.OperatorsContainer()
     self.assertIsInstance(m.math, containers.OperatorsContainer)
     self.assertIsInstance(m.math.add, arolla_abc.RegisteredOperator)
+    self.assertIs(m.math.add, m.math.add)
+    self.assertEqual(m.math.add, containers.OperatorsContainer().math.add)
 
   def test_getitem(self):
     m = containers.OperatorsContainer()
@@ -79,6 +81,7 @@ class OperatorsContainerTest(absltest.TestCase):
     ):
       _ = m['math']
     self.assertIsInstance(m['math.add'], arolla_abc.RegisteredOperator)
+    self.assertIs(m['math.add'], m['math.add'])
     self.assertEqual(m.math['add'], m['math.add'])
 
   def test_registration(self):
@@ -90,6 +93,18 @@ class OperatorsContainerTest(absltest.TestCase):
       _ = m[reg_op_name]
     arolla_abc.register_operator(reg_op_name, m.math.add)
     _ = m[reg_op_name]  # no exception
+
+  def test_cleared_caches(self):
+    m = containers.OperatorsContainer()
+    math_ns = m.math
+    add_op = m.math.add
+    getitem_add_op = m['math.add']
+    arolla_abc.clear_caches()
+    self.assertIsNot(m.math, math_ns)
+    self.assertIsNot(math_ns.add, add_op)
+    self.assertEqual(math_ns.add, add_op)
+    self.assertIsNot(m['math.add'], getitem_add_op)
+    self.assertEqual(m['math.add'], getitem_add_op)
 
   def test_unsafe_extra_namespaces(self):
     m = containers.OperatorsContainer(
@@ -179,23 +194,39 @@ class OperatorsContainerTest(absltest.TestCase):
   def test_unsafe_operators_container(self):
     m = containers.unsafe_operators_container()
     self.assertNotIn('foo', dir(m))
-    self.assertIsInstance(m.foo.bar, containers.OperatorsContainer)
-    self.assertEmpty(dir(m.foo))
-    self.assertEmpty(dir(m.foo.bar))
+    with self.assertRaises(AttributeError):
+      _ = m.foo
     arolla_abc.register_operator('foo.bar.op', m.math.add)
+    self.assertIn('foo', dir(m))
     self.assertIn('bar', dir(m.foo))
     self.assertIn('op', dir(m.foo.bar))
     self.assertIsInstance(m.foo.bar.op, arolla_abc.RegisteredOperator)
-
-  def test_op_namespace_collision(self):
-    m = containers.unsafe_operators_container()
-    arolla_abc.register_operator('test_op_namespace_collision.a', m.math.add)
-    arolla_abc.register_operator('test_op_namespace_collision.a.b', m.math.add)
-    self.assertIsInstance(
-        m.test_op_namespace_collision.a, arolla_abc.RegisteredOperator
-    )
     with self.assertRaises(AttributeError):
-      _ = m.test_op_namespace_collision.a.b  # pyrefly: ignore[missing-attribute]
+      _ = m.foo.op
+    arolla_abc.register_operator('foo.op', m.math.add)
+    self.assertIsInstance(m.foo.op, arolla_abc.RegisteredOperator)
+
+  def test_namespace_and_operator_with_same_name(self):
+    m = containers.OperatorsContainer(
+        unsafe_extra_namespaces=['test_same_name.a']
+    )
+    arolla_abc.register_operator('test_same_name.a', m.math.add)
+    arolla_abc.register_operator('test_same_name.a.b', m.math.add)
+    # A declared namespace takes precedence over an operator.
+    self.assertIsInstance(m.test_same_name.a, containers.OperatorsContainer)
+    self.assertIsInstance(m.test_same_name.a.b, arolla_abc.RegisteredOperator)
+    self.assertIsInstance(m['test_same_name.a'], arolla_abc.RegisteredOperator)
+    # The unsafe container doesn't treat the names of operators as namespaces
+    # (a generic operator keeps its overloads in the namespace named after it).
+    unsafe_m = containers.unsafe_operators_container()
+    self.assertIsInstance(
+        unsafe_m.test_same_name.a, arolla_abc.RegisteredOperator
+    )
+    self.assertEqual(dir(unsafe_m.test_same_name), ['a'])
+    self.assertIsInstance(
+        (containers.OperatorsContainer() | unsafe_m).test_same_name.a,
+        arolla_abc.RegisteredOperator,
+    )
 
   def test_bool(self):
     m = containers.OperatorsContainer(
@@ -210,8 +241,8 @@ class OperatorsContainerTest(absltest.TestCase):
     self.assertTrue(unsafe_m)
     self.assertTrue(unsafe_m.math)
     self.assertTrue(unsafe_m.math.add)
-    self.assertFalse(unsafe_m.container_test_bool)
-    self.assertFalse(unsafe_m.container_test_bool.test)
+    with self.assertRaises(AttributeError):
+      _ = unsafe_m.container_test_bool
 
   def test_regression_unsafe_container_top_level_getitem_op(self):
     m = containers.OperatorsContainer()
@@ -225,7 +256,11 @@ class OperatorsContainerTest(absltest.TestCase):
     with self.assertRaises(AttributeError):
       m.foo = m.math.add  # pyrefly: ignore[missing-attribute]
     with self.assertRaises(AttributeError):
+      m.math = m.math.add  # pyrefly: ignore[missing-attribute]
+    with self.assertRaises(AttributeError):
       m.__doc__ = 'Some docstring.'  # pyrefly: ignore[read-only]
+    with self.assertRaises(AttributeError):
+      del m.math
 
   def test_doc_from_registered_operator(self):
     m = containers.OperatorsContainer(

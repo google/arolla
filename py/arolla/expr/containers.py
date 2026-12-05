@@ -17,9 +17,10 @@
 from __future__ import annotations
 
 import collections
-import functools
+import dataclasses
 import inspect
 from typing import Any, Collection, Iterable, Iterator, Mapping
+import weakref
 
 from arolla.abc import abc as arolla_abc
 
@@ -98,66 +99,89 @@ def _extract_all_namespaces(name: str) -> Iterator[str]:
   yield name
 
 
-# Cache with namespaces and operator names for OperatorsContainer.__dir__.
-_operators_container_cache_revision_id: int = 0
-_operators_container_cache_namespaces: Collection[str] = frozenset()
-_operators_container_cache_operators_by_prefix: Mapping[str, list[str]] = (
-    collections.defaultdict(list)
+@dataclasses.dataclass(frozen=True, kw_only=True, slots=True)
+class _OperatorsContainerCache:
+  """A snapshot of the registered namespaces and operators."""
+
+  revision_id: int
+  namespaces: Collection[str]
+  operators_by_prefix: Mapping[str, list[str]]
+
+
+_EMPTY_OPERATORS_CONTAINER_CACHE = _OperatorsContainerCache(
+    revision_id=0, namespaces=frozenset(), operators_by_prefix={}
 )
+
+# NOTE: The cache is replaced as a whole, so that concurrent readers always
+# observe a consistent snapshot.
+_operators_container_cache = _EMPTY_OPERATORS_CONTAINER_CACHE
 
 
 def _clear_operators_container_cache() -> None:
-  """Clears the _operators_container_cache_*."""
-  global _operators_container_cache_revision_id
-  global _operators_container_cache_namespaces
-  global _operators_container_cache_operators_by_prefix
-  _operators_container_cache_revision_id = 0
-  _operators_container_cache_namespaces = frozenset()
-  _operators_container_cache_operators_by_prefix = collections.defaultdict(list)
+  """Clears the operators container cache."""
+  global _operators_container_cache
+  _operators_container_cache = _EMPTY_OPERATORS_CONTAINER_CACHE
 
 
 arolla_abc.cache_clear_callbacks.add(_clear_operators_container_cache)
 
 
-def _actualize_operators_container_cache() -> None:
-  """Actualizes the _operators_container_cache_*."""
-  global _operators_container_cache_revision_id
-  global _operators_container_cache_namespaces
-  global _operators_container_cache_operators_by_prefix
+def _get_operators_container_cache() -> _OperatorsContainerCache:
+  """Returns an up-to-date operators container cache."""
+  global _operators_container_cache
+  cache = _operators_container_cache
   revision_id = arolla_abc.get_registry_revision_id()
-  if revision_id == _operators_container_cache_revision_id:
-    return
+  if revision_id == cache.revision_id:
+    return cache
   namespaces = set()
   operators_by_prefix = collections.defaultdict(list)
-  for name in arolla_abc.list_registered_operators():
+  operator_names = arolla_abc.list_registered_operators()
+  for name in operator_names:
     ns, sep, op_name = name.rpartition('.')
     namespaces.update(_extract_all_namespaces(ns))
     operators_by_prefix[ns + sep].append(op_name)
-  _operators_container_cache_revision_id = revision_id
-  _operators_container_cache_namespaces = frozenset(namespaces)
-  _operators_container_cache_operators_by_prefix = operators_by_prefix
+  namespaces.difference_update(operator_names)
+  cache = _OperatorsContainerCache(
+      revision_id=revision_id,
+      namespaces=frozenset(namespaces),
+      operators_by_prefix=dict(operators_by_prefix),
+  )
+  _operators_container_cache = cache
+  return cache
 
 
-@functools.lru_cache
-def _unsafe_make_registered_operator(
-    operator_name: str,
-) -> arolla_abc.RegisteredOperator:
-  """Returns a proxy to an operator in the registry.
-
-  Note: The key difference from arolla.abc.unsafe_make_registered_operator() is
-  that this function caches operator instances, so that they do not need to be
-  created repeatedly. We cannot use caching in arolla.abc as qvalue
-  specialization might not yet be available there.
-
-  Args:
-    operator_name: Operator name.
-  """
-  return arolla_abc.unsafe_make_registered_operator(operator_name)
+# Weak references to all operator containers; used to clear their memoised
+# attributes.
+#
+# NOTE: We don't use `weakref.WeakSet`: on Python <= 3.13, iterating over it
+# isn't safe if an element is destroyed concurrently (which we cannot control).
+# Instead, we rely on `D[x] = y`, `D.pop(x, None)`, and `D.copy()` being atomic
+# (see https://docs.python.org/3.14/builtins/threadsafety.html).
+_operators_container_refs: dict[weakref.ref[OperatorsContainer], None] = {}
 
 
-arolla_abc.cache_clear_callbacks.add(
-    _unsafe_make_registered_operator.cache_clear
-)  # subscribe the lru_cache for cleaning
+def _discard_operators_container_ref(  # pylint: disable=dangerous-default-value
+    container_ref: weakref.ref[OperatorsContainer],
+    container_refs: dict[weakref.ref[OperatorsContainer], None] = (
+        _operators_container_refs
+    ),
+) -> None:
+  # NOTE: `container_refs` is bound at definition time, as the module globals
+  # may already be cleared when a container is destroyed at shutdown.
+  container_refs.pop(container_ref, None)
+
+
+def _clear_operators_containers_memo() -> None:
+  """Clears the memoised attributes of all operator containers."""
+  container_refs = _operators_container_refs.copy()
+  for container_ref in container_refs:
+    container = container_ref()
+    if container is not None:
+      container.__dict__.clear()
+      container._getitem_memo.clear()  # pylint: disable=protected-access
+
+
+arolla_abc.cache_clear_callbacks.add(_clear_operators_containers_memo)
 
 
 def _new_operators_container(
@@ -166,26 +190,13 @@ def _new_operators_container(
 ) -> OperatorsContainer:
   """Returns a new instance of OperatorsContainer."""
   result = object.__new__(OperatorsContainer)
-  result._prefix = prefix  # pylint: disable=protected-access
-  result._visible_namespaces = (  # pylint: disable=protected-access
-      visible_namespaces
-  )
+  object.__setattr__(result, '_prefix', prefix)
+  object.__setattr__(result, '_visible_namespaces', visible_namespaces)
+  object.__setattr__(result, '_getitem_memo', {})
+  _operators_container_refs[
+      weakref.ref(result, _discard_operators_container_ref)
+  ] = None
   return result
-
-
-@functools.lru_cache
-def _get_operators_sub_container(
-    container: OperatorsContainer, ns: str
-) -> OperatorsContainer:
-  """Returns a sub-container of a container."""
-  if ns not in container._visible_namespaces:  # pylint: disable=protected-access
-    raise AttributeError(f'{ns!r} is not present in container')
-  return _new_operators_container(ns + '.', container._visible_namespaces)  # pylint: disable=protected-access
-
-
-arolla_abc.cache_clear_callbacks.add(
-    _get_operators_sub_container.cache_clear
-)  # subscribe the lru_cache for cleaning
 
 
 def get_namespace_doc(namespace: str) -> str | None:
@@ -295,8 +306,15 @@ class OperatorsContainer:
   ``__doc__`` property of the container will then return that text.
   """
 
-  __slots__ = ('_prefix', '_visible_namespaces')
+  __slots__ = (
+      '__dict__',
+      '__weakref__',
+      '_getitem_memo',
+      '_prefix',
+      '_visible_namespaces',
+  )
 
+  _getitem_memo: dict[str, arolla_abc.RegisteredOperator]
   _prefix: str
   _visible_namespaces: Collection[str]
 
@@ -337,39 +355,53 @@ class OperatorsContainer:
     """
     # assert name and '.' not in name  # avoid doing extra work here
     name = self._prefix + key
-    if arolla_abc.check_registered_operator_presence(name):
-      return _unsafe_make_registered_operator(name)
-    return _get_operators_sub_container(self, name)
+    if name in self._visible_namespaces:
+      result = _new_operators_container(name + '.', self._visible_namespaces)
+    elif arolla_abc.check_registered_operator_presence(name):
+      result = arolla_abc.unsafe_make_registered_operator(name)
+    else:
+      raise AttributeError(f'{name!r} is not present in container')
+    self.__dict__[key] = result  # Memoise the result.
+    return result
+
+  def __setattr__(self, key: str, value: Any) -> None:
+    raise AttributeError(
+        f'{type(self).__name__!r} object attribute {key!r} is read-only'
+    )
+
+  def __delattr__(self, key: str) -> None:
+    raise AttributeError(
+        f'{type(self).__name__!r} object attribute {key!r} is read-only'
+    )
 
   def __getitem__(self, key: str) -> arolla_abc.RegisteredOperator:
     """Returns an operator."""
+    result = self._getitem_memo.get(key)
+    if result is not None:
+      return result
     # assert name  # avoid doing extra work here
     name = self._prefix + key
     if arolla_abc.check_registered_operator_presence(name) and (
         '.' not in key or name.rpartition('.')[0] in self._visible_namespaces
     ):
-      return _unsafe_make_registered_operator(name)
+      result = arolla_abc.unsafe_make_registered_operator(name)
+      self._getitem_memo[key] = result
+      return result
     raise LookupError(f'operator {name!r} is not present in container')
 
   def __dir__(self) -> list[str]:
     """Returns suggestions for the current prefix."""
-    _actualize_operators_container_cache()
+    cache = _get_operators_container_cache()
     result = []
     for ns in self._visible_namespaces:
       if ns.startswith(self._prefix) and ns.find('.', len(self._prefix)) == -1:
         result.append(ns[len(self._prefix) :])
-    result += [
-        name
-        for name in _operators_container_cache_operators_by_prefix.get(
-            self._prefix, []
-        )
-    ]
+    result += cache.operators_by_prefix.get(self._prefix, [])
     return result
 
   def __bool__(self) -> bool:
     """Returns True if the container is non-empty."""
-    _actualize_operators_container_cache()
-    if _operators_container_cache_operators_by_prefix.get(self._prefix):
+    if _get_operators_container_cache().operators_by_prefix.get(self._prefix):
       return True
     for ns in self._visible_namespaces:
       if ns.startswith(self._prefix):
@@ -388,14 +420,13 @@ class OperatorsContainer:
 
 
 class _CollectionOfAllNamespaces:
-  """A helper type that exposes all namespaces."""
+  """A helper type that exposes the namespaces of all registered operators."""
 
-  def __contains__(self, _) -> bool:
-    return True
+  def __contains__(self, namespace: str) -> bool:
+    return namespace in _get_operators_container_cache().namespaces
 
   def __iter__(self) -> Iterator[str]:
-    _actualize_operators_container_cache()
-    return iter(_operators_container_cache_namespaces)
+    return iter(_get_operators_container_cache().namespaces)
 
   def __len__(self):
     raise NotImplementedError

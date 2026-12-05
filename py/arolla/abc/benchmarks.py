@@ -189,5 +189,24 @@ def eval_expr_dense_rank_array_n1000_edge_from_mapping(state):
     arolla.abc.eval_expr(expr, n=n)
 
 
+@google_benchmark.register
+def access_registered_op(state):
+  while state:
+    _ = M.math.add
+
+
+@google_benchmark.register
+def getitem_registered_op(state):
+  while state:
+    _ = M['math.add']
+
+
+@google_benchmark.register
+def access_and_call_registered_op(state):
+  x, y = L.x, L.y
+  while state:
+    M.math.add(x, y)
+
+
 if __name__ == '__main__':
   google_benchmark.main()
