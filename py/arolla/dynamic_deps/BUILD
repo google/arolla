@@ -206,6 +206,7 @@ cc_shared_library(
 cc_shared_library(
     name = "base_so",
     exports_filter = [
+        "@boost.container//:__subpackages__",
         "@boost.math//:__subpackages__",
         "@com_google_absl//:__subpackages__",
         "@com_google_cityhash//:__subpackages__",
