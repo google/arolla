@@ -405,6 +405,74 @@ PyObject* PyAuxGetPythonSignature(PyObject* /*self*/, PyObject* py_op) {
   return AuxMakePythonSignature(*signature);
 }
 
+// A descriptor for `Operator.__call__`.
+//
+// It is a method descriptor (Py_TPFLAGS_METHOD_DESCRIPTOR), so CPython calls
+// it for `op(*args, **kwargs)` with `op` prepended to the arguments, without
+// creating a bound method. The call is equivalent to
+// `aux_bind_op(op, *args, **kwargs)`.
+//
+// Accessing `op.__call__` returns `proxy_factory(op)`.
+struct PyOperatorCallDescriptorObject final {
+  PyObject_HEAD;
+  vectorcallfunc vectorcall;
+  PyObject* absl_nonnull py_proxy_factory;
+};
+
+PyObject* absl_nullable PyOperatorCallDescriptor_vectorcall(
+    PyObject* /*self*/, PyObject* const* py_args, size_t nargsf,
+    PyObject* py_tuple_kwnames) {
+  return PyAuxBindOp(nullptr, const_cast<PyObject**>(py_args),
+                     PyVectorcall_NARGS(nargsf), py_tuple_kwnames);
+}
+
+PyObject* absl_nullable PyOperatorCallDescriptor_descr_get(
+    PyObject* self, PyObject* py_op, PyObject* /*py_type*/) {
+  if (py_op == nullptr) {
+    return Py_NewRef(self);
+  }
+  auto* descriptor = reinterpret_cast<PyOperatorCallDescriptorObject*>(self);
+  return PyObject_CallOneArg(descriptor->py_proxy_factory, py_op);
+}
+
+void PyOperatorCallDescriptor_dealloc(PyObject* self) {
+  auto* descriptor = reinterpret_cast<PyOperatorCallDescriptorObject*>(self);
+  Py_DECREF(descriptor->py_proxy_factory);
+  PyObject_Free(self);
+}
+
+PyTypeObject PyOperatorCallDescriptor_Type = {
+    .ob_base = {PyObject_HEAD_INIT(nullptr)},
+    .tp_name = "arolla.abc.operator._OperatorCallDescriptor",
+    .tp_basicsize = sizeof(PyOperatorCallDescriptorObject),
+    .tp_dealloc = PyOperatorCallDescriptor_dealloc,
+    .tp_vectorcall_offset =
+        offsetof(PyOperatorCallDescriptorObject, vectorcall),
+    .tp_call = PyVectorcall_Call,
+    .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_VECTORCALL |
+                Py_TPFLAGS_IMMUTABLETYPE | Py_TPFLAGS_METHOD_DESCRIPTOR |
+                Py_TPFLAGS_DISALLOW_INSTANTIATION,
+    .tp_doc = "Descriptor for Operator.__call__.",
+    .tp_descr_get = PyOperatorCallDescriptor_descr_get,
+};
+
+// def internal_make_op_call_descriptor(proxy_factory, /)
+PyObject* absl_nullable PyInternalMakeOpCallDescriptor(
+    PyObject* /*self*/, PyObject* py_proxy_factory) {
+  DCheckPyGIL();
+  if (PyType_Ready(&PyOperatorCallDescriptor_Type) < 0) {
+    return nullptr;
+  }
+  auto* descriptor = PyObject_New(PyOperatorCallDescriptorObject,
+                                  &PyOperatorCallDescriptor_Type);
+  if (descriptor == nullptr) {
+    return nullptr;
+  }
+  descriptor->vectorcall = &PyOperatorCallDescriptor_vectorcall;
+  descriptor->py_proxy_factory = Py_NewRef(py_proxy_factory);
+  return reinterpret_cast<PyObject*>(descriptor);
+}
+
 }  // namespace
 
 const PyMethodDef kDefPyMakeOperatorNode = {
@@ -464,6 +532,18 @@ const PyMethodDef kDefPyAuxBindOp = {
      "--\n\n"
      "Returns an operator node with a specific operator and arguments.\n"
      "NOTE: The behaviour of this function depends on `signature.aux_policy`."),
+};
+
+const PyMethodDef kDefPyInternalMakeOpCallDescriptor = {
+    "internal_make_op_call_descriptor",
+    &PyInternalMakeOpCallDescriptor,
+    METH_O,
+    ("internal_make_op_call_descriptor(proxy_factory, /)\n"
+     "--\n\n"
+     "Returns a descriptor for Operator.__call__.\n\n"
+     "`op(*args, **kwargs)` is equivalent to `aux_bind_op(op, *args, "
+     "**kwargs)`,\n"
+     "and accessing `op.__call__` returns `proxy_factory(op)`."),
 };
 
 const PyMethodDef kDefPyAuxGetPythonSignature = {

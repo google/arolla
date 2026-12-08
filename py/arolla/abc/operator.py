@@ -56,26 +56,6 @@ class _OperatorAuxBindOp:
       raise
 
 
-class _OperatorAuxBindOpDescriptor:
-  """Descriptor for _OperatorAuxBindOp.
-
-  General information about descriptors and descriptor protocol available here:
-    https://docs.python.org/3/howto/descriptor.html
-  """
-
-  __slots__ = ()
-
-  def __get__(self, op: Operator | None, optype: type[Operator]):
-    del optype
-    if op is None:
-      return self
-    return _OperatorAuxBindOp(op)
-
-  def __call__(self, *args: Any, **kwargs: Any) -> abc_expr.Expr:
-    # A stub method to help pytype recognize Operator as a callable.
-    raise NotImplementedError('must be never called')
-
-
 class Operator(abc_qtype.QValue):
   """QValue specialization for Operator."""
 
@@ -104,7 +84,10 @@ class Operator(abc_qtype.QValue):
 
   __signature__ = property(abc_aux_binding_policy.aux_inspect_signature)
 
-  __call__ = _OperatorAuxBindOpDescriptor()
+  # NOTE: `op(*args, **kwargs)` is equivalent to
+  # `aux_bind_op(op, *args, **kwargs)`; `op.__call__` returns a proxy that
+  # exposes the operator's signature.
+  __call__ = clib.internal_make_op_call_descriptor(_OperatorAuxBindOp)
 
 
 class RegisteredOperator(Operator):

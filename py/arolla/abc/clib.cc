@@ -137,6 +137,7 @@ PYBIND11_MODULE(clib, m) {
       kDefPyGetOperatorSignature,             //
       kDefPyGetRegistryRevisionId,            //
       kDefPyInferAttr,                        //
+      kDefPyInternalMakeOpCallDescriptor,     //
       kDefPyInvokeOp,                         //
       kDefPyIsAnnotationOperator,             //
       kDefPyLeaf,                             //

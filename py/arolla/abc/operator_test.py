@@ -72,6 +72,10 @@ _registered_aux_binding_policies = set()
 p_x = abc_expr.placeholder('x')
 p_y = abc_expr.placeholder('y')
 
+abc_aux_binding_policy.register_classic_aux_binding_policy_with_custom_boxing(
+    'operator_test.classic', lambda x: x
+)
+
 
 # A helper class that default-implements the abstract methods.
 class _AuxBindingPolicy(abc_aux_binding_policy.AuxBindingPolicy):
@@ -169,6 +173,25 @@ class OperatorTest(absltest.TestCase):
         )
     )
 
+  def test_call(self):
+    op = abc_expr.make_lambda('x, y|operator_test.classic', p_x)
+    expected_expr = abc_expr.bind_op(op, p_x, p_y)
+    self.assertTrue(op(p_x, p_y).equals(expected_expr))
+    self.assertTrue(op(p_x, y=p_y).equals(expected_expr))
+    self.assertTrue(op(x=p_x, y=p_y).equals(expected_expr))
+    with self.assertRaisesRegex(TypeError, re.escape('missing 1 required')):
+      op(p_x)
+
+  def test_call_via_descriptor(self):
+    op = abc_expr.make_lambda('x, y|operator_test.classic', p_x)
+    expected_expr = abc_expr.bind_op(op, p_x, p_y)
+    self.assertTrue(
+        abc_operator.Operator.__call__(op, p_x, y=p_y).equals(expected_expr)
+    )
+    self.assertTrue(op.__call__(p_x, y=p_y).equals(expected_expr))
+    with self.assertRaisesRegex(TypeError, re.escape('expected Operator|str')):
+      abc_operator.Operator.__call__(object())  # pyrefly: ignore[bad-argument-type]
+
   def test_helper_get_operator_name(self):
     with self.assertRaisesWithLiteralMatch(
         TypeError, 'expected an operator, got object'
@@ -203,6 +226,17 @@ class RegisteredOperatorTest(absltest.TestCase):
         LookupError, 'unknown operator: unknown.operator'
     ):
       _ = abc_operator.RegisteredOperator('unknown.operator')
+
+  def test_call(self):
+    abc_expr.register_operator(
+        'registered_operator_test.test_call',
+        abc_expr.make_lambda('x|operator_test.classic', p_x),
+    )
+    op = abc_operator.RegisteredOperator('registered_operator_test.test_call')
+    expected_expr = abc_expr.bind_op(op, p_x)
+    self.assertTrue(op(p_x).equals(expected_expr))
+    self.assertTrue(op(x=p_x).equals(expected_expr))
+    self.assertTrue(op.__call__(p_x).equals(expected_expr))
 
   def test_dynamic_behaviour(self):
     _register_aux_binding_policy('', _AuxBindingPolicy())
@@ -286,10 +320,8 @@ class RegisteredOperatorTest(absltest.TestCase):
     self.assertIsNotNone(tb)
     self.assertIs(tb.tb_frame.f_code.co_name, 'test_traceback_not_hiding_frame')
     self.assertIsNotNone(tb.tb_next)
-    self.assertIs(tb.tb_next.tb_frame.f_code.co_name, '__call__')
-    self.assertIsNotNone(tb.tb_next.tb_next)
-    self.assertIs(tb.tb_next.tb_next.tb_frame.f_code.co_name, 'bind_arguments')
-    self.assertIsNone(tb.tb_next.tb_next.tb_next)
+    self.assertIs(tb.tb_next.tb_frame.f_code.co_name, 'bind_arguments')
+    self.assertIsNone(tb.tb_next.tb_next)
 
 
 if __name__ == '__main__':

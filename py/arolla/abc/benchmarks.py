@@ -208,5 +208,32 @@ def access_and_call_registered_op(state):
     M.math.add(x, y)
 
 
+@google_benchmark.register
+def call_registered_op(state):
+  math_add = M.math.add
+  x, y = L.x, L.y
+  while state:
+    math_add(x, y)
+
+
+@google_benchmark.register
+def call_registered_op_kwargs(state):
+  math_add = M.math.add
+  x, y = L.x, L.y
+  while state:
+    math_add(x=x, y=y)
+
+
+@google_benchmark.register
+def call_lambda_op(state):
+  @arolla.optools.as_lambda_operator('benchmarks.lambda_op')
+  def lambda_op(x, y):
+    return x + y
+
+  x, y = L.x, L.y
+  while state:
+    lambda_op(x, y)
+
+
 if __name__ == '__main__':
   google_benchmark.main()

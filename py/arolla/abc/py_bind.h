@@ -40,6 +40,9 @@ extern const PyMethodDef kDefPyAuxBindArguments;
 // def aux_bind_op(...)
 extern const PyMethodDef kDefPyAuxBindOp;
 
+// def internal_make_op_call_descriptor(...)
+extern const PyMethodDef kDefPyInternalMakeOpCallDescriptor;
+
 // def aux_get_python_signature(...)
 extern const PyMethodDef kDefPyAuxGetPythonSignature;
 
