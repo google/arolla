@@ -48,6 +48,16 @@ py_library(
     ],
 )
 
+py_library(
+    name = "scopes",
+    srcs = ["scopes.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//py:python_path",
+        "//py/arolla/experimental/_scopes:core",
+    ],
+)
+
 py_test(
     name = "eval_util_test",
     srcs = ["eval_util_test.py"],
