@@ -189,6 +189,73 @@ PYBIND11_MODULE(clib, m) {
                 " subject to change\nor removal without notice."));
 
   m.def(
+      "experimental_load_proto_many",
+      [](const ContainerProto& container_proto,
+         AllowedCodecNames allowed_decoders, bool infer_attributes) {
+        PyCancellationScope cancellation_scope_guard;
+        absl::StatusOr<DecodeResult> result;
+        {
+          py::gil_scoped_release guard;
+          result =
+              Decode(container_proto,
+                     MakeDecodingOptions(allowed_decoders, infer_attributes));
+        }
+        pybind11_throw_if_error(result.status());
+        return std::pair(std::move(result->values), std::move(result->exprs));
+      },
+      py::arg("container_proto"), py::pos_only(), py::kw_only(),
+      py::arg("allowed_decoders"),
+      py::arg("infer_attributes") = py::bool_(true),
+      py::doc(
+          "experimental_load_proto_many("
+          "container_proto, /, *, allowed_decoders, infer_attributes=True)\n"
+          "--\n\n"
+          "(experimental) Decodes values and expressions from the given proto"
+          " container.\n\n"
+          "This is an experimental variant of load_proto_many() that allows\n"
+          "restricting the set of codecs and disabling attribute inference on\n"
+          "operator nodes during decoding. See\n"
+          "experimental_riegeli_loads_many() for details.\n\n"
+          "NOTE: This function is not part of the \"stable\" API and is"
+          " subject to change\nor removal without notice."));
+
+  m.def(
+      "experimental_loads_many",
+      [](py::bytes data, AllowedCodecNames allowed_decoders,
+         bool infer_attributes) {
+        PyCancellationScope cancellation_scope_guard;
+        const auto data_view = py::cast<absl::string_view>(data);
+        absl::StatusOr<DecodeResult> result;
+        {
+          py::gil_scoped_release guard;
+          ContainerProto container_proto;
+          if (!container_proto.ParseFromString(data_view)) {
+            throw py::value_error("could not parse ContainerProto");
+          }
+          result =
+              Decode(container_proto,
+                     MakeDecodingOptions(allowed_decoders, infer_attributes));
+        }
+        pybind11_throw_if_error(result.status());
+        return std::pair(std::move(result->values), std::move(result->exprs));
+      },
+      py::arg("data"), py::pos_only(), py::kw_only(),
+      py::arg("allowed_decoders"),
+      py::arg("infer_attributes") = py::bool_(true),
+      py::doc(
+          "experimental_loads_many("
+          "data, /, *, allowed_decoders, infer_attributes=True)\n"
+          "--\n\n"
+          "(experimental) Decodes values and expressions from the given"
+          " data.\n\n"
+          "This is an experimental variant of loads_many() that allows\n"
+          "restricting the set of codecs and disabling attribute inference on\n"
+          "operator nodes during decoding. See\n"
+          "experimental_riegeli_loads_many() for details.\n\n"
+          "NOTE: This function is not part of the \"stable\" API and is"
+          " subject to change\nor removal without notice."));
+
+  m.def(
       "experimental_riegeli_loads_many",
       [](py::bytes data, AllowedCodecNames allowed_decoders,
          bool infer_attributes) {

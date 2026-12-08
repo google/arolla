@@ -17,6 +17,7 @@ import inspect
 import re
 
 from absl.testing import absltest
+from absl.testing import parameterized
 from arolla.abc import abc as arolla_abc
 from arolla.s11n import s11n as arolla_s11n
 
@@ -28,7 +29,7 @@ unary_op = arolla_abc.unspecified()
 binary_op = arolla_abc.make_lambda('x, unused_y', p_x)
 
 
-class S11nTest(absltest.TestCase):
+class S11nTest(parameterized.TestCase):
 
   def test_dump_load_proto_many(self):
     container_proto = arolla_s11n.dump_proto_many(
@@ -247,23 +248,6 @@ class S11nTest(absltest.TestCase):
     self.assertTrue(e.equals(arolla_s11n.riegeli_loads(compressed_data)))  # pyrefly: ignore[bad-argument-type]
     self.assertLess(len(compressed_data), len(uncompressed_data))
 
-  def test_experimental_riegeli_loads_many(self):
-    data = arolla_s11n.riegeli_dumps_many(
-        values=[unary_op, binary_op], exprs=[l_x, p_y]
-    )
-    self.assertIsInstance(data, bytes)
-    (v0, v1), (e0, e1) = arolla_s11n.experimental_riegeli_loads_many(
-        data,
-        allowed_decoders={
-            'arolla.serialization_codecs.ScalarV1Proto.extension',
-            'arolla.serialization_codecs.OperatorV1Proto.extension',
-        },
-    )
-    self.assertEqual(v0, unary_op)
-    self.assertEqual(v1, binary_op)
-    self.assertTrue(e0.equals(l_x))
-    self.assertTrue(e1.equals(p_y))
-
   def test_experimental_riegeli_loads_disallowed_codec(self):
     riegeli_data = base64.b85decode(
         b'gRgMW4TwrV0000000000KmY&$00000k-EY>l851`0000000000;hz)0>9NCda{vGU0000'
@@ -330,6 +314,81 @@ class S11nTest(absltest.TestCase):
         },
         codec_names,
     )
+
+  @parameterized.named_parameters(
+      ('proto', arolla_s11n.dump_proto_many, arolla_s11n.safer_load_proto_many),
+      ('bytes', arolla_s11n.dumps_many, arolla_s11n.safer_loads_many),
+      (
+          'riegeli',
+          arolla_s11n.riegeli_dumps_many,
+          arolla_s11n.safer_riegeli_loads_many,
+      ),
+  )
+  def test_safer_loads_many(self, dump_many, safer_load_many):
+    data = dump_many(values=[unary_op, binary_op], exprs=[l_x, p_y])
+    (v0, v1), (e0, e1) = safer_load_many(data)
+    self.assertEqual(v0, unary_op)
+    self.assertEqual(v1, binary_op)
+    self.assertTrue(e0.equals(l_x))
+    self.assertTrue(e1.equals(p_y))
+    py_object = arolla_abc.PyObject(1, codec=arolla_s11n.PICKLE_PY_OBJECT_CODEC)
+    with self.assertRaisesRegex(
+        ValueError,
+        re.escape(
+            "codec 'arolla.python.PyObjectV1Proto.extension' is not allowed"
+        ),
+    ):
+      safer_load_many(dump_many(values=[py_object], exprs=[]))
+
+  @parameterized.named_parameters(
+      ('proto', arolla_s11n.dump_proto, arolla_s11n.safer_load_proto),
+      ('bytes', arolla_s11n.dumps, arolla_s11n.safer_loads),
+      ('riegeli', arolla_s11n.riegeli_dumps, arolla_s11n.safer_riegeli_loads),
+  )
+  def test_safer_load(self, dump, safer_load):
+    self.assertEqual(safer_load(dump(binary_op)), binary_op)
+    self.assertTrue(safer_load(dump(l_x)).equals(l_x))  # pyrefly: ignore[missing-attribute]
+
+  def test_safer_decoders_cover_registered_arolla_codecs(self):
+    # Catches Arolla codecs added without updating the allowlist.
+    registered_decoders = {
+        name
+        for name in arolla_s11n.experimental_list_registered_decoders()
+        if name.startswith('arolla.serialization_codecs.')
+    }
+    self.assertContainsSubset(
+        registered_decoders,
+        arolla_s11n._SAFER_DECODERS,  # pylint: disable=protected-access
+    )
+
+  @parameterized.named_parameters(
+      (
+          'proto',
+          arolla_s11n.dump_proto_many,
+          arolla_s11n.experimental_load_proto_many,
+      ),
+      ('bytes', arolla_s11n.dumps_many, arolla_s11n.experimental_loads_many),
+      (
+          'riegeli',
+          arolla_s11n.riegeli_dumps_many,
+          arolla_s11n.experimental_riegeli_loads_many,
+      ),
+  )
+  def test_experimental_loads_many(self, dump_many, experimental_load_many):
+    data = dump_many(values=[unary_op, binary_op], exprs=[l_x, p_y])
+    (v0, v1), (e0, e1) = experimental_load_many(
+        data,
+        allowed_decoders={
+            'arolla.serialization_codecs.ScalarV1Proto.extension',
+            'arolla.serialization_codecs.OperatorV1Proto.extension',
+        },
+    )
+    self.assertEqual(v0, unary_op)
+    self.assertEqual(v1, binary_op)
+    self.assertTrue(e0.equals(l_x))
+    self.assertTrue(e1.equals(p_y))
+    with self.assertRaisesRegex(ValueError, re.escape('is not allowed')):
+      experimental_load_many(data, allowed_decoders=set())
 
 
 if __name__ == '__main__':

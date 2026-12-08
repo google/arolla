@@ -39,6 +39,22 @@ def dumps_many(
 
 def experimental_list_registered_decoders() -> list[str]: ...
 
+def experimental_load_proto_many(
+    container_proto: serialization_base_pb2.ContainerProto,
+    /,
+    *,
+    allowed_decoders: AbstractSet[str],
+    infer_attributes: bool = True,
+) -> tuple[list[arolla_abc.QValue], list[arolla_abc.Expr]]: ...
+
+def experimental_loads_many(
+    data: bytes,
+    /,
+    *,
+    allowed_decoders: AbstractSet[str],
+    infer_attributes: bool = True,
+) -> tuple[list[arolla_abc.QValue], list[arolla_abc.Expr]]: ...
+
 def experimental_riegeli_loads_many(
     data: bytes,
     /,
