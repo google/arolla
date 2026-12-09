@@ -14,7 +14,6 @@
 //
 #include "arolla/expr/operators/map_operator.h"
 
-#include <memory>
 #include <vector>
 
 #include "absl/status/status.h"
