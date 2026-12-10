@@ -16,8 +16,8 @@
 
 load("//arolla/codegen:utils.bzl", "arolla_repo_dep")
 load("@pybind11_bazel//:build_defs.bzl", "pybind_extension")
-
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+
 
 def arolla_pybind_extension(
         name,
