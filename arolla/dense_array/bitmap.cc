@@ -25,7 +25,6 @@
 #include "absl/types/span.h"
 #include "arolla/memory/raw_buffer_factory.h"
 #include "arolla/util/bits.h"
-#include "arolla/util/preallocated_buffers.h"
 
 namespace arolla::bitmap {
 namespace {
@@ -183,11 +182,11 @@ IntersectedBitmap Intersect(absl::Span<const BitmapView> bitmaps,
   size_t last_index = 0;
   for (size_t i = 0; i < bitmaps.size(); ++i) {
     const BitmapView& view = bitmaps[i];
-    DCHECK_GE(view.bit_offset, 0);
-    DCHECK_LT(view.bit_offset, kWordBitCount);
     if (view.bitmap == nullptr) {
       continue;
     }
+    DCHECK_GE(view.bit_offset, 0);
+    DCHECK_LT(view.bit_offset, kWordBitCount);
     if (first_bitmap == nullptr) {
       first_bitmap = view.bitmap;
       first_offset = view.bit_offset;
@@ -202,11 +201,12 @@ IntersectedBitmap Intersect(absl::Span<const BitmapView> bitmaps,
   if (bit_count <= 0 || first_bitmap == nullptr) {
     return {};
   }
-  const int64_t num_words = BitmapSize(bit_count);
-  const Word tail_mask =
-      MaskTailBits(kFullWord, bit_count - (num_words - 1) * kWordBitCount);
-  auto has_extra_word = [&](int bit_offset) {
-    return BitmapSize(bit_count + bit_offset) > num_words;
+  const int64_t num_words = (bit_count - 1) / kWordBitCount + 1;
+  const int tail_bits =
+      static_cast<int>(bit_count - (num_words - 1) * kWordBitCount);
+  const Word tail_mask = MaskTailBits(kFullWord, tail_bits);
+  auto has_extra_word = [tail_bits](int bit_offset) {
+    return tail_bits + bit_offset > kWordBitCount;
   };
   RawBuilder bldr(num_words, factory);
   Word* out = bldr.GetMutableSpan().data();
@@ -248,13 +248,7 @@ IntersectedBitmap Intersect(absl::Span<const BitmapView> bitmaps,
         last_view.bitmap, last_view.bit_offset, out, num_words,
         has_extra_word(last_view.bit_offset), tail_mask);
   }
-  if (!has_any_bit) {
-    Bitmap empty_bitmap = bit_count <= kZeroInitializedBufferSize * 8
-                              ? CreateEmptyBitmap(bit_count, factory)
-                              : std::move(bldr).Build();
-    return {.bitmap = std::move(empty_bitmap), .all_missing = true};
-  }
-  return {.bitmap = std::move(bldr).Build()};
+  return {.bitmap = std::move(bldr).Build(), .all_missing = !has_any_bit};
 }
 
 bool AreAllBitsSet(const Word* bitmap, int64_t bitCount) {

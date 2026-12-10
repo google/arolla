@@ -231,7 +231,7 @@ TEST(BitmapTest, IntersectMany) {
     EXPECT_TRUE(res.bitmap.empty());
     EXPECT_FALSE(res.all_missing);
 
-    IntersectedBitmap all_empty = Intersect({{nullptr, 0}, {nullptr, 0}}, 10);
+    IntersectedBitmap all_empty = Intersect({{nullptr, 0}, {nullptr, 99}}, 10);
     EXPECT_TRUE(all_empty.bitmap.empty());
     EXPECT_FALSE(all_empty.all_missing);
 
@@ -298,8 +298,41 @@ TEST(BitmapTest, IntersectMany) {
     IntersectedBitmap disjoint =
         Intersect({{a.begin(), 0}, {b.begin(), 0}}, 50);
     EXPECT_TRUE(disjoint.all_missing);
+    EXPECT_TRUE(disjoint.bitmap.is_owner());
     ASSERT_EQ(disjoint.bitmap.size(), 2);
     EXPECT_TRUE(AreAllBitsUnset(disjoint.bitmap.span().data(), 50));
+  }
+  {
+    // Word-aligned bit_count and tail words spanning into an extra source word
+    // (has_extra_word == true) across 1, 2, and 3 inputs.
+    for (int64_t bit_count : {60, 64}) {
+      IntersectedBitmap res1 = Intersect({{b1.begin(), 13}}, bit_count);
+      EXPECT_FALSE(res1.all_missing);
+      ASSERT_EQ(res1.bitmap.size(), BitmapSize(bit_count));
+      for (int64_t i = 0; i < bit_count; ++i) {
+        EXPECT_EQ(GetBit(res1.bitmap, i), GetBit(b1, i + 13)) << i;
+      }
+
+      IntersectedBitmap res2 =
+          Intersect({{b1.begin(), 13}, {b2.begin(), 25}}, bit_count);
+      EXPECT_FALSE(res2.all_missing);
+      ASSERT_EQ(res2.bitmap.size(), BitmapSize(bit_count));
+      for (int64_t i = 0; i < bit_count; ++i) {
+        EXPECT_EQ(GetBit(res2.bitmap, i),
+                  GetBit(b1, i + 13) && GetBit(b2, i + 25))
+            << i;
+      }
+
+      IntersectedBitmap res3 = Intersect(
+          {{b1.begin(), 13}, {b2.begin(), 25}, {b3.begin(), 7}}, bit_count);
+      EXPECT_FALSE(res3.all_missing);
+      ASSERT_EQ(res3.bitmap.size(), BitmapSize(bit_count));
+      for (int64_t i = 0; i < bit_count; ++i) {
+        EXPECT_EQ(GetBit(res3.bitmap, i),
+                  GetBit(b1, i + 13) && GetBit(b2, i + 25) && GetBit(b3, i + 7))
+            << i;
+      }
+    }
   }
 }
 
