@@ -119,6 +119,9 @@ class FrameLayout {
     template <class T>
     void Add(size_t offset);
 
+    // Shrinks internal vectors to exact size after layout construction.
+    void ShrinkToFit();
+
     // InitializeAlloc and DestroyAlloc iterating over all factories, so
     // they need to be stored in a simple data structure with fast iteration.
     std::vector<FieldFactory> factories;
@@ -303,6 +306,9 @@ class FrameLayout::FieldFactory {
   // Returns a copy of the factory with adjusted offset.
   FieldFactory Derive(size_t offset) const;
 
+  // Shrinks internal offsets storage to exact size.
+  void ShrinkToFit();
+
   // Initializes fields within the provided block of storage.
   void Construct(void* ptr) const { construct_(ptr, offsets_); }
 
@@ -442,6 +448,7 @@ class FrameLayout::Builder {
   // auto layout = std::move(builder).Build();
   FrameLayout Build() && {
     alloc_size_ = RoundUp(alloc_size_, alloc_alignment_);
+    initializers_.ShrinkToFit();
     return FrameLayout(std::move(*this));
   }
 

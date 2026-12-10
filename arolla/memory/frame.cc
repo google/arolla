@@ -52,6 +52,8 @@ FrameLayout::FieldFactory FrameLayout::FieldFactory::Derive(
   return res;
 }
 
+void FrameLayout::FieldFactory::ShrinkToFit() { offsets_.shrink_to_fit(); }
+
 void FrameLayout::FieldInitializers::AddOffsetToFactory(
     size_t offset, FieldFactory empty_factory) {
   auto it = type2factory.find(empty_factory.type_index());
@@ -79,6 +81,13 @@ void FrameLayout::FieldInitializers::AddDerived(
       factories.push_back(derived_factory.Derive(offset));
     }
   }
+}
+
+void FrameLayout::FieldInitializers::ShrinkToFit() {
+  for (FieldFactory& factory : factories) {
+    factory.ShrinkToFit();
+  }
+  factories.shrink_to_fit();
 }
 
 // Allocates storage in the layout for holding a sub-frame.
