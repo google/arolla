@@ -119,11 +119,13 @@ class PrintfOperatorFamily : public OperatorFamily {
   }
 
   // Get format operator for the given parameter types. First parameter is the
-  // format specification, which must have BYTES qtype. The remaining parameters
-  // are format arguments, and must match the types required by the first
-  // parameter.
+  // format specification, which must have BYTES scalar, optional, or DenseArray
+  // qtype. The remaining parameters are format arguments (scalar, optional, or
+  // DenseArray), and must match the types required by the first parameter.
   //
-  // The operator's result type is BYTES.
+  // The operator's result type is DenseArray<Bytes> if any argument is a
+  // DenseArray, OptionalValue<Bytes> if any argument is optional, or Bytes
+  // otherwise.
   absl::StatusOr<OperatorPtr> DoGetOperator(
       absl::Span<const QTypePtr> input_types, QTypePtr output_type) const final;
 };

@@ -63,6 +63,20 @@ class StringsPrintfTest(
         M.strings.printf, gen_signatures(max_arity=3), max_arity=3
     )
 
+  def test_dense_array_lowers_without_core_map(self):
+    self.require_self_eval_is_called = False
+    for args in (
+        (b'%d:%s', arolla.dense_array_int32([1, None]), b'x'),
+        ('%d:%s', arolla.dense_array_int32([1, None]), 'x'),
+    ):
+      expr = M.strings.printf(*args)
+      op_names = {
+          node.op.display_name
+          for node in arolla.abc.post_order(arolla.abc.to_lowest(expr))
+          if node.op is not None
+      }
+      self.assertNotIn('core.map', op_names)
+
   @parameterized.parameters(
       *pointwise_test_utils.gen_cases(
           (

@@ -847,6 +847,8 @@ cc_test(
     deps = [
         ":lib",
         ":strings",
+        "//arolla/dense_array",
+        "//arolla/dense_array/qtype",
         "//arolla/memory",
         "//arolla/qexpr",
         "//arolla/qtype",

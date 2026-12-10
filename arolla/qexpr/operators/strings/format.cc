@@ -16,14 +16,17 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
-#include "absl/base/no_destructor.h"
+#include "absl/base/nullability.h"
+#include "absl/base/optimization.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/container/inlined_vector.h"
 #include "absl/log/check.h"
 #include "absl/status/status.h"
 #include "arolla/util/status_macros_backport.h"
@@ -35,20 +38,29 @@
 #include "absl/strings/string_view.h"
 #include "absl/strings/strip.h"
 #include "absl/types/span.h"
+#include "arolla/array/qtype/types.h"
+#include "arolla/dense_array/dense_array.h"
+#include "arolla/dense_array/presence_combiner.h"
+#include "arolla/dense_array/qtype/types.h"
+#include "arolla/memory/buffer.h"
 #include "arolla/memory/frame.h"
 #include "arolla/memory/optional_value.h"
 #include "arolla/qexpr/bound_operators.h"
 #include "arolla/qexpr/eval_context.h"
 #include "arolla/qexpr/operator_errors.h"
 #include "arolla/qexpr/operators.h"
+#include "arolla/qexpr/operators/strings/dense_array_variadic_util.h"
 #include "arolla/qtype/base_types.h"
 #include "arolla/qtype/optional_qtype.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/qtype_traits.h"
+#include "arolla/qtype/standard_type_properties/common_qtype.h"
+#include "arolla/qtype/standard_type_properties/properties.h"
 #include "arolla/qtype/typed_ref.h"
 #include "arolla/qtype/typed_slot.h"
 #include "arolla/qtype/weak_qtype.h"
 #include "arolla/util/bytes.h"
+#include "arolla/util/meta.h"
 #include "arolla/util/string.h"
 #include "arolla/util/text.h"
 
@@ -61,86 +73,47 @@ constexpr absl::string_view kFormatOperatorName = "strings.format";
 template <typename T>
 using Slot = FrameLayout::Slot<T>;
 
-// ValueHolder is used as temporary storage for values which need to be
-// converted to a new type prior to being wrapped with absl::FormatArg.
-// Currently only required for Bytes (which is converted to string_view).
-class ValueHolder {
- public:
-  // Adds a value to this object, and returns a reference to it. The reference
-  // will remain valid for the lifetime of this object.
-  const absl::string_view& AddValue(absl::string_view value) {
-    return values_.emplace_back(value);
-  }
-
- private:
-  // Important to use a container type for which appending doesn't move values,
-  // ie. not std::vector.
-  std::deque<absl::string_view> values_;
+enum class PrintfArgType : uint8_t {
+  kInt32,
+  kInt64,
+  kFloat,
+  kDouble,
+  kBytes,
+  kBool,
 };
 
-// Wrap a typed ref of a particular type. The default implementation returns
-// a FormatArg which references to original value. No temporary data is written
-// to value_holder.
-template <typename T>
-absl::FormatArg WrapValueImpl(const void* source, ValueHolder*) {
-  const T& value_ref = *(reinterpret_cast<const T*>(source));
-  return absl::FormatArg(value_ref);
+template <typename Fn>
+auto DispatchPrintfType(PrintfArgType type, Fn&& fn) {
+  switch (type) {
+    case PrintfArgType::kInt32:
+      return fn(meta::type<int32_t>{});
+    case PrintfArgType::kInt64:
+      return fn(meta::type<int64_t>{});
+    case PrintfArgType::kFloat:
+      return fn(meta::type<float>{});
+    case PrintfArgType::kDouble:
+      return fn(meta::type<double>{});
+    case PrintfArgType::kBytes:
+      return fn(meta::type<Bytes>{});
+    case PrintfArgType::kBool:
+      return fn(meta::type<bool>{});
+  }
+  ABSL_UNREACHABLE();
 }
 
-// The Bytes implementation of WrapValueImpl uses the ValueHolder to store
-// a string_view, which is then wrapped.
-template <>
-absl::FormatArg WrapValueImpl<Bytes>(const void* source,
-                                     ValueHolder* value_holder) {
-  const Bytes& value_ref = *(reinterpret_cast<const Bytes*>(source));
-  return absl::FormatArg(value_holder->AddValue(value_ref));
+absl::StatusOr<PrintfArgType> GetPrintfArgType(QTypePtr absl_nullable qtype) {
+  if (qtype == GetQType<int32_t>()) return PrintfArgType::kInt32;
+  if (qtype == GetQType<int64_t>()) return PrintfArgType::kInt64;
+  if (qtype == GetQType<float>()) return PrintfArgType::kFloat;
+  if (qtype == GetQType<double>() || qtype == GetWeakFloatQType()) {
+    return PrintfArgType::kDouble;
+  }
+  if (qtype == GetQType<Bytes>()) return PrintfArgType::kBytes;
+  if (qtype == GetQType<bool>()) return PrintfArgType::kBool;
+  return absl::InvalidArgumentError(
+      absl::StrFormat("%s is not a supported format argument type",
+                      qtype != nullptr ? qtype->name() : "nullptr"));
 }
-
-using WrapValueFn = absl::FormatArg (*)(const void*, ValueHolder*);
-
-absl::StatusOr<WrapValueFn> GetWrapValueFn(QTypePtr qtype) {
-  static const absl::NoDestructor<absl::flat_hash_map<QTypePtr, WrapValueFn>>
-      converter_map({{GetQType<int32_t>(), &WrapValueImpl<int32_t>},
-                     {GetQType<int64_t>(), &WrapValueImpl<int64_t>},
-                     {GetQType<float>(), &WrapValueImpl<float>},
-                     {GetQType<double>(), &WrapValueImpl<double>},
-                     {GetWeakFloatQType(), &WrapValueImpl<double>},
-                     {GetQType<Bytes>(), &WrapValueImpl<Bytes>},
-                     {GetQType<bool>(), &WrapValueImpl<bool>}});
-  auto iter = converter_map->find(qtype);
-  if (iter == converter_map->end()) {
-    return absl::InvalidArgumentError(absl::StrFormat(
-        "%s is not a supported format argument type", qtype->name()));
-  }
-
-  return iter->second;
-}
-
-// Wrapper around a typed slot and the corresponding code needed to convert its
-// contents into an absl::FormatArg.
-class SlotFormatter {
- public:
-  // Creates a SlotFormatter. Returns an InvalidArgumentError if the slot type
-  // does is not supported as a format argument.
-  static absl::StatusOr<SlotFormatter> Create(TypedSlot slot) {
-    ASSIGN_OR_RETURN(auto wrap_value_fn, GetWrapValueFn(slot.GetType()));
-    return SlotFormatter(slot, wrap_value_fn);
-  }
-
-  // Returns a FormatArg corresponding to this formatters slot in the provided
-  // frame. May add a temporary value to value_holder if needed.
-  absl::FormatArg Format(FramePtr frame, ValueHolder* value_holder) const {
-    TypedRef ref = TypedRef::FromSlot(slot_, frame);
-    return wrap_value_fn_(ref.GetRawPointer(), value_holder);
-  }
-
- private:
-  SlotFormatter(TypedSlot slot, WrapValueFn wrap_value_fn)
-      : slot_(slot), wrap_value_fn_(wrap_value_fn) {}
-
-  TypedSlot slot_;
-  WrapValueFn wrap_value_fn_;
-};
 
 absl::StatusOr<Slot<Bytes>> ReadFormatSpecSlot(
     const TypedSlot& slot, std::vector<Slot<bool>>& presence_slots) {
@@ -175,24 +148,27 @@ absl::StatusOr<std::vector<TypedSlot>> ReadValueArgSlots(
 class PrintfBoundOperator : public BoundOperator {
  public:
   PrintfBoundOperator(Slot<Bytes> format_spec_slot,
-                      std::vector<SlotFormatter> slot_formatters,
+                      std::vector<std::pair<size_t, PrintfArgType>> arg_slots,
                       Slot<Bytes> output_slot)
       : format_spec_slot_(format_spec_slot),
-        slot_formatters_(std::move(slot_formatters)),
+        arg_slots_(std::move(arg_slots)),
         output_slot_(output_slot) {}
 
   void Run(EvaluationContext* ctx, FramePtr frame) const override {
     absl::string_view fmt_spec = frame.Get(format_spec_slot_);
-    absl::UntypedFormatSpec fmt(fmt_spec);
-    ValueHolder value_holder;
-    std::vector<absl::FormatArg> fmt_args;
-    fmt_args.reserve(slot_formatters_.size());
-    for (const auto& slot_formatter : slot_formatters_) {
-      fmt_args.push_back(slot_formatter.Format(frame, &value_holder));
+    absl::InlinedVector<absl::FormatArg, 8> fmt_args;
+    fmt_args.reserve(arg_slots_.size());
+    for (const auto& [offset, type] : arg_slots_) {
+      DispatchPrintfType(type, [&](auto tag) {
+        using T = typename decltype(tag)::type;
+        fmt_args.push_back(
+            absl::FormatArg(frame.Get(Slot<T>::UnsafeSlotFromOffset(offset))));
+      });
     }
 
     std::string out;
-    if (absl::FormatUntyped(&out, fmt, fmt_args)) {
+    if (absl::FormatUntyped(&out, absl::UntypedFormatSpec(fmt_spec),
+                            fmt_args)) {
       frame.Set(output_slot_, Bytes(std::move(out)));
     } else {
       ctx->set_status(absl::InvalidArgumentError(absl::StrFormat(
@@ -203,10 +179,121 @@ class PrintfBoundOperator : public BoundOperator {
 
  private:
   Slot<Bytes> format_spec_slot_;
-  std::vector<SlotFormatter> slot_formatters_;
-
+  std::vector<std::pair<size_t, PrintfArgType>> arg_slots_;
   Slot<Bytes> output_slot_;
 };
+
+using PrintfArgSlot =
+    std::variant<ScalarOrDenseArraySlot<int32_t>,
+                 ScalarOrDenseArraySlot<int64_t>, ScalarOrDenseArraySlot<float>,
+                 ScalarOrDenseArraySlot<double>, ScalarOrDenseArraySlot<Bytes>,
+                 ScalarOrDenseArraySlot<bool>>;
+
+absl::StatusOr<std::unique_ptr<BoundOperator>> BindDenseArrayPrintf(
+    absl::Span<const TypedSlot> input_slots, TypedSlot typed_output_slot) {
+  ASSIGN_OR_RETURN(Slot<DenseArray<Bytes>> output_slot,
+                   typed_output_slot.ToSlot<DenseArray<Bytes>>());
+  ASSIGN_OR_RETURN(ScalarOrDenseArraySlot<Bytes> fmt_slot,
+                   BindScalarOrDenseArraySlot<Bytes>(input_slots[0]));
+  std::vector<PrintfArgSlot> bound_args;
+  bound_args.reserve(input_slots.size() - 1);
+  for (const TypedSlot& slot : input_slots.subspan(1)) {
+    ASSIGN_OR_RETURN(PrintfArgType type,
+                     GetPrintfArgType(GetScalarQTypeOrNull(slot.GetType())));
+    ASSIGN_OR_RETURN(PrintfArgSlot bound,
+                     DispatchPrintfType(
+                         type, [&](auto tag) -> absl::StatusOr<PrintfArgSlot> {
+                           using T = typename decltype(tag)::type;
+                           return BindScalarOrDenseArraySlot<T>(slot);
+                         }));
+    bound_args.push_back(bound);
+  }
+
+  return MakeBoundOperator([fmt_slot, arg_slots = std::move(bound_args),
+                            output_slot](EvaluationContext* ctx,
+                                         FramePtr frame) -> absl::Status {
+    DenseArrayPresenceCombiner presence;
+    ASSIGN_OR_RETURN(ScalarOrDenseArray<Bytes> fmt_arg,
+                     ReadScalarOrDenseArray(fmt_slot, frame, presence));
+
+    const size_t n_args = arg_slots.size();
+    absl::InlinedVector<absl::FormatArg, 8> fmt_args(n_args,
+                                                     absl::FormatArg(0));
+    absl::InlinedVector<absl::string_view, 8> string_views(n_args);
+    struct DenseArg {
+      size_t idx;
+      std::variant<const int32_t*, const int64_t*, const float*, const double*,
+                   const StringsBuffer*, const bool*>
+          values;
+    };
+    absl::InlinedVector<DenseArg, 8> dense_args;
+
+    for (size_t i = 0; i < n_args; ++i) {
+      RETURN_IF_ERROR(std::visit(
+          [&](const auto& variant_slot) -> absl::Status {
+            return std::visit(
+                [&](const auto& typed_slot) -> absl::Status {
+                  const auto& value = frame.Get(typed_slot);
+                  using ValueT = std::decay_t<decltype(value)>;
+                  if constexpr (is_optional_v<ValueT>) {
+                    if (value.present) {
+                      fmt_args[i] = absl::FormatArg(value.value);
+                    } else {
+                      presence.MarkAllMissing();
+                    }
+                  } else if constexpr (std::is_same_v<ValueT,
+                                                      DenseArray<Bytes>>) {
+                    RETURN_IF_ERROR(presence.Add(value));
+                    dense_args.push_back({i, &value.values});
+                  } else if constexpr (meta::is_wrapped_with_v<DenseArray,
+                                                               ValueT>) {
+                    RETURN_IF_ERROR(presence.Add(value));
+                    dense_args.push_back({i, value.values.begin()});
+                  } else {
+                    fmt_args[i] = absl::FormatArg(value);
+                  }
+                  return absl::OkStatus();
+                },
+                variant_slot);
+          },
+          arg_slots[i]));
+    }
+
+    ASSIGN_OR_RETURN(DenseArrayPresenceCombiner::Result combined_presence,
+                     presence.Build(&ctx->buffer_factory()));
+    ASSIGN_OR_RETURN(
+        DenseArray<Bytes> result,
+        BuildStringDenseArray<Bytes>(
+            std::move(combined_presence), &ctx->buffer_factory(),
+            [&](int64_t row, std::string& out) -> absl::Status {
+              for (const DenseArg& arg : dense_args) {
+                std::visit(
+                    [&](const auto* values) {
+                      if constexpr (std::is_same_v<decltype(values),
+                                                   const StringsBuffer*>) {
+                        string_views[arg.idx] = (*values)[row];
+                        fmt_args[arg.idx] =
+                            absl::FormatArg(string_views[arg.idx]);
+                      } else {
+                        fmt_args[arg.idx] = absl::FormatArg(values[row]);
+                      }
+                    },
+                    arg.values);
+              }
+              const absl::string_view fmt_spec = fmt_arg[row];
+              if (!absl::FormatUntyped(&out, absl::UntypedFormatSpec(fmt_spec),
+                                       fmt_args)) {
+                return absl::InvalidArgumentError(absl::StrFormat(
+                    "format specification '%s' doesn't match format "
+                    "arguments",
+                    fmt_spec));
+              }
+              return absl::OkStatus();
+            }));
+    frame.Set(output_slot, std::move(result));
+    return absl::OkStatus();
+  });
+}
 
 class PrintfOperator : public QExprOperator {
  public:
@@ -216,6 +303,9 @@ class PrintfOperator : public QExprOperator {
   absl::StatusOr<std::unique_ptr<BoundOperator>> DoBind(
       absl::Span<const TypedSlot> typed_input_slots,
       TypedSlot typed_output_slot) const override {
+    if (IsDenseArrayQType(typed_output_slot.GetType())) {
+      return BindDenseArrayPrintf(typed_input_slots, typed_output_slot);
+    }
     std::vector<Slot<bool>> presence_slots;
 
     ASSIGN_OR_RETURN(Slot<Bytes> format_spec_slot,
@@ -224,23 +314,23 @@ class PrintfOperator : public QExprOperator {
     ASSIGN_OR_RETURN(
         auto arg_value_slots,
         ReadValueArgSlots(typed_input_slots.subspan(1), presence_slots));
-    std::vector<SlotFormatter> slot_formatters;
-    slot_formatters.reserve(arg_value_slots.size());
+    std::vector<std::pair<size_t, PrintfArgType>> arg_slots;
+    arg_slots.reserve(arg_value_slots.size());
     for (auto value_slot : arg_value_slots) {
-      ASSIGN_OR_RETURN(auto slot_formatter, SlotFormatter::Create(value_slot));
-      slot_formatters.push_back(slot_formatter);
+      ASSIGN_OR_RETURN(PrintfArgType type,
+                       GetPrintfArgType(value_slot.GetType()));
+      arg_slots.emplace_back(value_slot.byte_offset(), type);
     }
 
     if (presence_slots.empty()) {
       ASSIGN_OR_RETURN(Slot<Bytes> output_slot,
                        typed_output_slot.ToSlot<Bytes>());
       return std::make_unique<PrintfBoundOperator>(
-          format_spec_slot, std::move(slot_formatters), output_slot);
+          format_spec_slot, std::move(arg_slots), output_slot);
     } else {
       ASSIGN_OR_RETURN(Slot<OptionalValue<Bytes>> output_slot,
                        typed_output_slot.ToSlot<OptionalValue<Bytes>>());
-      PrintfBoundOperator printf_op(format_spec_slot,
-                                    std::move(slot_formatters),
+      PrintfBoundOperator printf_op(format_spec_slot, std::move(arg_slots),
                                     GetValueSubslotFromOptional(output_slot));
       return std::unique_ptr<BoundOperator>(new WhereAllBoundOperator(
           presence_slots, GetPresenceSubslotFromOptional(output_slot),
@@ -535,25 +625,20 @@ absl::StatusOr<OperatorPtr> PrintfOperatorFamily::DoGetOperator(
     return OperatorNotDefinedError(kPrintfOperatorName, input_types,
                                    "expected at least 1 argument");
   }
-  if (DecayOptionalQType(input_types[0]) != GetQType<Bytes>()) {
+  const QTypePtr result_type = BroadcastQType(input_types, GetQType<Bytes>());
+  if (result_type == nullptr || IsArrayQType(result_type)) {
+    return OperatorNotDefinedError(kPrintfOperatorName, input_types);
+  }
+  if (GetScalarQTypeOrNull(input_types[0]) != GetQType<Bytes>()) {
     return OperatorNotDefinedError(kPrintfOperatorName, input_types,
                                    "format_spec must have BYTES QType");
   }
 
   // Ensure remaining arguments are supported value types.
-  bool has_optional_arg = IsOptionalQType(input_types[0]);
-  for (size_t i = 1; i < input_types.size(); ++i) {
-    QTypePtr value_type = input_types[i];
-    if (IsOptionalQType(value_type)) {
-      has_optional_arg = true;
-      value_type = DecayOptionalQType(value_type);
-    }
-    RETURN_IF_ERROR(GetWrapValueFn(value_type).status());
+  for (const QTypePtr arg_type : input_types.subspan(1)) {
+    RETURN_IF_ERROR(GetPrintfArgType(GetScalarQTypeOrNull(arg_type)).status());
   }
 
-  // Construct format operator
-  QTypePtr result_type =
-      has_optional_arg ? GetQType<OptionalValue<Bytes>>() : GetQType<Bytes>();
   return EnsureOutputQTypeMatches(
       OperatorPtr(std::make_unique<PrintfOperator>(input_types, result_type)),
       input_types, output_type);
@@ -582,7 +667,7 @@ absl::StatusOr<OperatorPtr> FormatOperatorFamily::DoGetOperator(
       has_optional_arg = true;
       value_type = DecayOptionalQType(value_type);
     }
-    RETURN_IF_ERROR(GetWrapValueFn(value_type).status());
+    RETURN_IF_ERROR(GetPrintfArgType(value_type).status());
   }
 
   // Construct format operator

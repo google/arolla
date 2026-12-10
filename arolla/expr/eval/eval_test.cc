@@ -1273,8 +1273,6 @@ TEST_P(EvalVisitorParameterizedTest, DenseArrayStringReplace) {
                   absl::string_view("Fuzzzy"), absl::string_view("Wuzzzy"))));
 }
 
-// strings.format() isn't defined for DenseArrays, so this will use core.map on
-// the scalar version.
 TEST_P(EvalVisitorParameterizedTest, VectorPrintf) {
   DenseArray<Text> format_spec =
       CreateConstDenseArray<Text>(3, "%s's atomic weight is %.4f");

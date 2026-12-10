@@ -321,25 +321,36 @@ def rfind(s, substr, start=0, end=arolla.optional_int64(None)):
   raise NotImplementedError('provided by backend')
 
 
-@arolla.optools.as_lambda_operator(
-    'strings._printf_bytes._is_supported_by_scalar_printf_bytes'
-)
-def _is_supported_by_scalar_printf_bytes(t):
-  return (M_qtype.is_scalar_qtype(t) | M_qtype.is_optional_qtype(t)) & (
-      M_qtype.is_numeric_qtype(t)
-      | (M_qtype.get_scalar_qtype(t) == arolla.BOOLEAN)
-      | (M_qtype.get_scalar_qtype(t) == arolla.BYTES)
+def _is_scalar_or_optional(t):
+  return M_qtype.is_scalar_qtype(t) | M_qtype.is_optional_qtype(t)
+
+
+def _is_scalar_optional_or_dense_array(t):
+  return _is_scalar_or_optional(t) | M_qtype.is_dense_array_qtype(t)
+
+
+def _args_for_formatting_constraint(args, *, allow_dense_array=False):
+  """Returns a qtype constraint for printf/format value arguments."""
+  is_supported_container = (
+      _is_scalar_optional_or_dense_array
+      if allow_dense_array
+      else _is_scalar_or_optional
   )
-
-
-def _args_for_formatting_constraint(args):
-  return (
-      M_seq.all_(
-          M_seq.map_(
-              _is_supported_by_scalar_printf_bytes,
-              M_qtype.get_field_qtypes(args),
-          )
+  is_supported_arg = arolla.LambdaOperator(
+      is_supported_container(P.t)
+      & (
+          M_qtype.is_numeric_qtype(P.t)
+          | (M_qtype.get_scalar_qtype(P.t) == arolla.BOOLEAN)
+          | (M_qtype.get_scalar_qtype(P.t) == arolla.BYTES)
       ),
+      name=(
+          'strings._printf_bytes._is_supported_by_printf_bytes'
+          if allow_dense_array
+          else 'strings._printf_bytes._is_supported_by_scalar_printf_bytes'
+      ),
+  )
+  return (
+      M_seq.all_(M_seq.map_(is_supported_arg, M_qtype.get_field_qtypes(args))),
       (
           'expected arguments to contain numerics, BYTES or'
           f' BOOLEAN, got {constraints.variadic_name_type_msg(args)}'
@@ -348,13 +359,19 @@ def _args_for_formatting_constraint(args):
 
 
 @arolla.optools.add_to_registry()
-@_lift_dynamically
+@_lift_dynamically(support_dense_array=True)
 @arolla.optools.as_backend_operator(
     'strings._printf_bytes',
     qtype_constraints=[
-        constraints.expect_scalar_or_optional(P.fmt),
+        (
+            _is_scalar_optional_or_dense_array(P.fmt),
+            (
+                'expected scalar, optional or dense_array, got'
+                f' {constraints.name_type_msg(P.fmt)}'
+            ),
+        ),
         constraints.expect_byteses(P.fmt),
-        _args_for_formatting_constraint(P.args),
+        _args_for_formatting_constraint(P.args, allow_dense_array=True),
     ],
     qtype_inference_expr=M_qtype.broadcast_qtype_like(
         M_seq.reduce(

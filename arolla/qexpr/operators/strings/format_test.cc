@@ -19,6 +19,7 @@
 #include "arolla/qexpr/operators/strings/format.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <type_traits>
 
@@ -27,6 +28,8 @@
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
+#include "arolla/dense_array/dense_array.h"
+#include "arolla/dense_array/qtype/types.h"
 #include "arolla/memory/optional_value.h"
 #include "arolla/qexpr/operators.h"
 #include "arolla/qtype/base_types.h"
@@ -145,6 +148,59 @@ REGISTER_TYPED_TEST_SUITE_P(PrintfTest, FormatFloats, FormatIntegers,
 
 INSTANTIATE_TYPED_TEST_SUITE_P(Operator, PrintfTest, std::bool_constant<false>);
 INSTANTIATE_TYPED_TEST_SUITE_P(Functor, PrintfTest, std::bool_constant<true>);
+
+TEST(PrintfDenseArrayTest, MixedAndSlicedAndEdgeCases) {
+  auto nums = CreateDenseArray<int32_t>({1, std::nullopt, 3});
+  auto names = CreateDenseArray<Bytes>({Bytes("a"), Bytes("b"), std::nullopt});
+  EXPECT_THAT(InvokeOperator<DenseArray<Bytes>>(
+                  "strings._printf_bytes", Bytes("%s=%d/%v/%.1f"), names, nums,
+                  true, OptionalValue<float>(2.5f)),
+              IsOkAndHolds(::testing::ElementsAre("a=1/true/2.5", std::nullopt,
+                                                  std::nullopt)));
+
+  auto sliced_fmt = CreateDenseArray<Bytes>({Bytes("skip"), Bytes("[%d]"),
+                                             std::nullopt, Bytes("(%d)")})
+                        .Slice(1, 3);
+  auto sliced_nums = CreateDenseArray<int64_t>({99, 10, 20, 30}).Slice(1, 3);
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes", sliced_fmt,
+                                        sliced_nums),
+      IsOkAndHolds(::testing::ElementsAre("[10]", std::nullopt, "(30)")));
+
+  // Optional format spec, missing scalar, and invalid format on empty/missing.
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>(
+          "strings._printf_bytes", OptionalValue<Bytes>(Bytes("%d")), nums),
+      IsOkAndHolds(::testing::ElementsAre("1", std::nullopt, "3")));
+  EXPECT_THAT(InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes",
+                                                OptionalValue<Bytes>{}, nums),
+              IsOkAndHolds(::testing::ElementsAre(std::nullopt, std::nullopt,
+                                                  std::nullopt)));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes", Bytes("%d %d"),
+                                        OptionalValue<int32_t>{}, nums),
+      IsOkAndHolds(
+          ::testing::ElementsAre(std::nullopt, std::nullopt, std::nullopt)));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes", Bytes("%d %d"),
+                                        DenseArray<int32_t>{}),
+      IsOkAndHolds(::testing::ElementsAre()));
+
+  // Errors: format mismatch and size mismatch (including empty & missing).
+  EXPECT_THAT(InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes",
+                                                Bytes("%d %d"), nums),
+              StatusIs(absl::StatusCode::kInvalidArgument,
+                       HasSubstr("doesn't match format arguments")));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes", Bytes("%d %d"),
+                                        DenseArray<int32_t>{}, nums),
+      StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(
+      InvokeOperator<DenseArray<Bytes>>("strings._printf_bytes", Bytes("%d %d"),
+                                        OptionalValue<int32_t>{}, nums,
+                                        CreateDenseArray<int32_t>({1})),
+      StatusIs(absl::StatusCode::kInvalidArgument));
+}
 
 class FormatTest : public ::testing::Test {
  public:
