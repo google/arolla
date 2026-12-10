@@ -108,6 +108,11 @@ struct RValue {
   RValueKind kind;
   // whenever operator stored in `code` itself returns StatusOr
   bool operator_returns_status_or;
+  // Whether operator builds its result incrementally via CreateBuilder,
+  // AddArg, and Build.
+  bool uses_incremental_builder = false;
+  // Whether CreateBuilder expects the output QTypePtr.
+  bool incremental_builder_pass_output_qtype = false;
   std::string code;  // verbatim C++ code to call to evaluate operator
   std::vector<LValueId> argument_ids;
   // offsets of arguments that should be passed as function
@@ -136,6 +141,9 @@ struct RValue {
   friend bool operator==(const RValue& a, const RValue& b) {
     return a.kind == b.kind &&
            a.operator_returns_status_or == b.operator_returns_status_or &&
+           a.uses_incremental_builder == b.uses_incremental_builder &&
+           a.incremental_builder_pass_output_qtype ==
+               b.incremental_builder_pass_output_qtype &&
            a.code == b.code && a.argument_ids == b.argument_ids;
   }
 };

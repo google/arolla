@@ -44,33 +44,77 @@
   const {{lvalue.type_name}} {{ declare_lvalue_kind_to_prefix[lvalue.kind] }}{{assignment_id}}
 {%- endmacro -%}
 
+{#- generates rvalue for an operator supporting incremental building -#}
+{%- macro rvalue_incremental_builder_call(assignment_id, caller_function_id) -%}
+{%-   set rvalue = assignments[assignment_id].rvalue -%}
+{%-   if rvalue.comment -%}
+/*{{ rvalue.comment }}*/
+{%-   endif -%}
+{%-   set result_type =
+          '-> absl::StatusOr<' ~ lvalue_type(assignment_id) ~ '> '
+          if (rvalue.operator_returns_status_or or
+              compiled_expr_lib.has_inlinable_status_arg(assignment_id, assignments))
+          else '' -%}
+[&]() {{ result_type }}{
+{%-   filter indent(width=4) %}
+{%-   if rvalue.incremental_builder_pass_output_qtype %}
+static const ::arolla::QTypePtr output_qtype_{{ assignment_id }} =
+    {{ assignments[assignment_id].lvalue.qtype_construction() }};
+{%-   endif %}
+auto builder_{{ assignment_id }} = {{ rvalue.code }}.CreateBuilder<{{ lvalue_type(assignment_id) }}>(
+{%-   if rvalue.kind == RValueKind.FUNCTION_WITH_CONTEXT_CALL -%}
+this->ctx_{% if rvalue.incremental_builder_pass_output_qtype %}, {% endif %}
+{%-   endif -%}
+{%-   if rvalue.incremental_builder_pass_output_qtype -%}
+output_qtype_{{ assignment_id }}
+{%-   endif -%}
+);
+{%-     for arg_id in rvalue.argument_ids %}
+{%-       if assignments[arg_id].is_inlinable and assignments[arg_id].lvalue.is_local_expr_status_or %}
+{
+  ASSIGN_OR_RETURN(auto arg_{{ assignment_id }}, ({{ access_value(arg_id, caller_function_id) }}));
+  builder_{{ assignment_id }}.AddArg(arg_{{ assignment_id }});
+}
+{%-       else %}
+builder_{{ assignment_id }}.AddArg({{ access_value(arg_id, caller_function_id) }});
+{%-       endif %}
+{%-     endfor %}
+return std::move(builder_{{ assignment_id }}).Build();
+{%   endfilter %}{#- indent -#}
+}()
+{%- endmacro -%}{#- rvalue_incremental_builder_call -#}
+
 {#- generates rvalue as function call -#}
 {%- macro rvalue_function_call(assignment_id, caller_function_id) -%}
 {%-   set lvalue = assignments[assignment_id].lvalue -%}
 {%-   set rvalue = assignments[assignment_id].rvalue -%}
-{%-   if rvalue.comment -%}
+{%-   if rvalue.uses_incremental_builder -%}
+{{ rvalue_incremental_builder_call(assignment_id, caller_function_id) }}
+{%-   else -%}
+{%-     if rvalue.comment -%}
 /*{{ rvalue.comment }}*/
-{%-    endif -%}
-{%-   if compiled_expr_lib.has_inlinable_status_arg(assignment_id, assignments) -%}
+{%-     endif -%}
+{%-     if compiled_expr_lib.has_inlinable_status_arg(assignment_id, assignments) -%}
 ::arolla::MakeUnStatusCaller({{ rvalue.code }})(
-{%- else -%}
+{%-     else -%}
 {{ rvalue.code }}(
-{%- endif %}{#- has_inlinable_status_arg #}
-{%-      filter indent(width=4) %}
-{%-          if rvalue.kind == RValueKind.FUNCTION_WITH_CONTEXT_CALL %}
+{%-     endif %}{#- has_inlinable_status_arg #}
+{%-     filter indent(width=4) %}
+{%-       if rvalue.kind == RValueKind.FUNCTION_WITH_CONTEXT_CALL %}
 this->ctx_,
-{%-          endif -%}{#- rvalue.kind -#}
-{%-          set argument_as_function_offsets = rvalue.argument_as_function_offsets -%}
-{%-          for arg_id in rvalue.argument_ids -%}
-{%-            if loop.index0 in argument_as_function_offsets %}
+{%-       endif -%}{#- rvalue.kind -#}
+{%-       set argument_as_function_offsets = rvalue.argument_as_function_offsets -%}
+{%-       for arg_id in rvalue.argument_ids -%}
+{%-         if loop.index0 in argument_as_function_offsets %}
 [&]() { return {{ access_value(arg_id, caller_function_id) }}; }
-{%-            else %}
+{%-         else %}
 {{ access_value(arg_id, caller_function_id) }}
-{%-            endif -%}
+{%-         endif -%}
 {{"," if not loop.last else "" }}
-{%-          endfor -%}{#- arg_id -#}
-{%        endfilter %}{#- indent -#}
+{%-       endfor -%}{#- arg_id -#}
+{%      endfilter %}{#- indent -#}
 )
+{%-   endif -%}
 {%- endmacro -%}{#- rvalue_function_call -#}
 
 {#- generates rvalue for the requested assignment without respecting lambda -#}

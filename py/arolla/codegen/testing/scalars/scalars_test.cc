@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -49,6 +50,7 @@
 #include "py/arolla/codegen/testing/scalars/variadic_equation_str_printf_optional.h"
 #include "py/arolla/codegen/testing/scalars/variadic_hello_str_join.h"
 #include "py/arolla/codegen/testing/scalars/variadic_hello_str_join_optional.h"
+#include "py/arolla/codegen/testing/scalars/variadic_str_join_status_or.h"
 #include "py/arolla/codegen/testing/scalars/x_plus_y_optional.h"
 #include "py/arolla/codegen/testing/scalars/x_plus_y_times_32_with_named_nodes.h"
 #include "py/arolla/codegen/testing/scalars/x_plus_y_times_5.h"
@@ -63,11 +65,13 @@
 namespace arolla {
 namespace {
 
+using ::absl_testing::IsOk;
 using ::absl_testing::StatusIs;
 using ::testing::_;
 using ::testing::EndsWith;
 using ::testing::HasSubstr;
 using ::testing::IsEmpty;
+using ::testing::Not;
 using ::testing::Pair;
 using ::testing::StartsWith;
 using ::testing::UnorderedElementsAre;
@@ -886,6 +890,33 @@ TEST(CodegenScalarTest, TestGetCompiledHelloVariadicJoinOptional) {
   alloc.frame().Set(out_slot, Bytes("----"));  // garbage value
   ASSERT_OK(executable->Execute(alloc.frame()));
   EXPECT_EQ(alloc.frame().Get(out_slot), std::nullopt);
+}
+
+TEST(CodegenScalarTest, TestGetCompiledVariadicStrJoinStatusOr) {
+  FrameLayout::Builder layout_builder;
+  auto a_slot = layout_builder.AddSlot<int32_t>();
+  auto b_slot = layout_builder.AddSlot<int32_t>();
+  auto out_slot = layout_builder.AddSlot<Bytes>();
+  ASSERT_OK_AND_ASSIGN(
+      std::unique_ptr<BoundExpr> executable,
+      ::test_namespace::GetCompiledVariadicStrJoinStatusOr().Bind(
+          &layout_builder,
+          {{"a", TypedSlot::FromSlot(a_slot)},
+           {"b", TypedSlot::FromSlot(b_slot)}},
+          TypedSlot::FromSlot(out_slot)));
+
+  FrameLayout memory_layout = std::move(layout_builder).Build();
+  MemoryAllocation alloc(&memory_layout);
+  ASSERT_OK(executable->InitializeLiterals(alloc.frame()));
+
+  alloc.frame().Set(a_slot, 10);
+  alloc.frame().Set(b_slot, 2);
+  ASSERT_OK(executable->Execute(alloc.frame()));
+  EXPECT_EQ(alloc.frame().Get(out_slot), Bytes("result/5/end"));
+
+  alloc.frame().Set(a_slot, 10);
+  alloc.frame().Set(b_slot, 0);
+  EXPECT_THAT(executable->Execute(alloc.frame()), Not(IsOk()));
 }
 
 TEST(CodegenScalarTest, TestGetCompiledEquationVariadicStrPrintf) {

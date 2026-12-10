@@ -118,6 +118,7 @@ py_test(
     name = "compiled_expr_lib_test",
     srcs = ["compiled_expr_lib_test.py"],
     deps = [
+        ":clib",
         ":compiled_expr_lib",
         "//py:python_path",
         "//py/arolla",

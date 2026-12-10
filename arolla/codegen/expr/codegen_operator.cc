@@ -818,6 +818,17 @@ class Codegen {
         RValueKind function_kind = op_class_details->accepts_context
                                        ? RValueKind::kFunctionWithContextCall
                                        : RValueKind::kFunctionCall;
+        bool uses_incremental_builder =
+            op_class_details->uses_incremental_builder &&
+            !dependency_args.empty() && type_name != "auto";
+        bool incremental_builder_pass_output_qtype =
+            uses_incremental_builder &&
+            op_class_details->incremental_builder_pass_output_qtype;
+        if (incremental_builder_pass_output_qtype &&
+            !CppQTypeConstruction(qtype).ok()) {
+          uses_incremental_builder = false;
+          incremental_builder_pass_output_qtype = false;
+        }
         out_data->assignments.push_back(Assignment{
             LValue{.type_name = type_name,
                    .is_entire_expr_status_or = is_entire_expr_status_or,
@@ -826,6 +837,9 @@ class Codegen {
             RValue{.kind = function_kind,
                    .operator_returns_status_or =
                        op_class_details->returns_status_or,
+                   .uses_incremental_builder = uses_incremental_builder,
+                   .incremental_builder_pass_output_qtype =
+                       incremental_builder_pass_output_qtype,
                    .code = op_class + "{}",
                    .argument_ids = dependency_args,
                    .argument_as_function_offsets =

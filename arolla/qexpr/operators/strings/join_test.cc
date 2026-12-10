@@ -89,9 +89,8 @@ TYPED_TEST_P(JoinStringsTest, JoinScalars) {
       this->InvokeOperator(delimiter, first_part, second_part, third_part),
       IsOkAndHolds(StringType("first/second/third")));
 
-  EXPECT_THAT(
-      this->InvokeOperator(delimiter, first_part, second_part, third_part),
-      IsOkAndHolds(StringType("first/second/third")));
+  EXPECT_THAT(this->InvokeOperator(delimiter, StringType(""), StringType("")),
+              IsOkAndHolds(StringType("/")));
 }
 
 TYPED_TEST_P(JoinStringsTest, JoinScalarsErrors) {
@@ -136,6 +135,9 @@ TYPED_TEST_P(JoinStringsTest, JoinOptionalScalars) {
       this->InvokeOperatorOptional(delimiter, first_part,
                                    OptionalValue<StringType>{}, third_part),
       IsOkAndHolds(expected2));
+  EXPECT_THAT(this->InvokeOperatorOptional(
+                  delimiter, OptionalValue<StringType>{}, second_part),
+              IsOkAndHolds(expected2));
 }
 
 // Every test should be registered.
@@ -145,11 +147,11 @@ REGISTER_TYPED_TEST_SUITE_P(JoinStringsTest, JoinScalars, JoinOptionalScalars,
 // Instantiate test suite for each string type.
 using BytesEvalNormally = std::tuple<Bytes, std::bool_constant<false>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(Bytes, JoinStringsTest, BytesEvalNormally);
-using TextEvalNormally = std::tuple<Bytes, std::bool_constant<false>>;
+using TextEvalNormally = std::tuple<Text, std::bool_constant<false>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(Text, JoinStringsTest, TextEvalNormally);
 using BytesEvalFunctor = std::tuple<Bytes, std::bool_constant<true>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(BytesFunctor, JoinStringsTest, BytesEvalFunctor);
-using TextEvalFunctor = std::tuple<Bytes, std::bool_constant<true>>;
+using TextEvalFunctor = std::tuple<Text, std::bool_constant<true>>;
 INSTANTIATE_TYPED_TEST_SUITE_P(TextFunctor, JoinStringsTest, TextEvalFunctor);
 
 TEST(JoinDenseArrayTest, MixedTextAndBytesAndEdgeCases) {

@@ -92,6 +92,10 @@ PYBIND11_MODULE(clib, m) {
       .def_readonly("kind", &RValue::kind)
       .def_readonly("operator_returns_status_or",
                     &RValue::operator_returns_status_or)
+      .def_readonly("uses_incremental_builder",
+                    &RValue::uses_incremental_builder)
+      .def_readonly("incremental_builder_pass_output_qtype",
+                    &RValue::incremental_builder_pass_output_qtype)
       .def_readonly("code", &RValue::code)
       .def_readonly("argument_ids", &RValue::argument_ids)
       .def_readonly("argument_as_function_offsets",

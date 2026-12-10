@@ -15,10 +15,11 @@
 #ifndef AROLLA_QEXPR_OPERATORS_STRINGS_JOIN_H_
 #define AROLLA_QEXPR_OPERATORS_STRINGS_JOIN_H_
 
+#include <string>
 #include <type_traits>
+#include <utility>
 
 #include "absl/status/statusor.h"
-#include "absl/strings/str_join.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "arolla/memory/optional_value.h"
@@ -35,6 +36,67 @@ inline constexpr absl::string_view kJoinOperatorName =
 
 class JoinOperatorFamily : public OperatorFamily {
  public:
+  using uses_incremental_builder = std::true_type;
+
+  // Incremental builder used by codegen to append parts one by one.
+  template <typename OutputT>
+  class Builder {
+   public:
+    using StringType = strip_optional_t<OutputT>;
+    static_assert(std::is_same_v<StringType, Bytes> ||
+                      std::is_same_v<StringType, Text>,
+                  "output must be Bytes, Text, or OptionalValue thereof");
+
+    void AddArg(const StringType& arg) {
+      if (state_ == State::kMissing) {
+        return;
+      }
+      absl::string_view view = arg;
+      if (state_ == State::kNeedDelimiter) {
+        delimiter_.assign(view.data(), view.size());
+        state_ = State::kFirstPart;
+        return;
+      }
+      if (state_ == State::kNextPart) {
+        result_.append(delimiter_);
+      } else {
+        state_ = State::kNextPart;
+      }
+      result_.append(view.data(), view.size());
+    }
+
+    void AddArg(const OptionalValue<StringType>& arg) {
+      static_assert(is_optional_v<OutputT>,
+                    "optional argument requires optional output");
+      if (!arg.present) {
+        state_ = State::kMissing;
+        result_.clear();
+        return;
+      }
+      AddArg(arg.value);
+    }
+
+    OutputT Build() && {
+      if constexpr (is_optional_v<OutputT>) {
+        if (state_ == State::kMissing) {
+          return OutputT();
+        }
+      }
+      return OutputT(StringType(std::move(result_)));
+    }
+
+   private:
+    enum class State { kNeedDelimiter, kFirstPart, kNextPart, kMissing };
+    State state_ = State::kNeedDelimiter;
+    std::string delimiter_;
+    std::string result_;
+  };
+
+  template <typename OutputT>
+  static Builder<OutputT> CreateBuilder() {
+    return Builder<OutputT>();
+  }
+
   // C++ functor that performs join operation.
   template <class Delimiter, class... Args>
   auto operator()(const Delimiter& delimiter, const Args&... args) const {
@@ -42,14 +104,12 @@ class JoinOperatorFamily : public OperatorFamily {
     static_assert(
         std::is_same_v<Delimiter, Bytes> || std::is_same_v<Delimiter, Text>,
         "delimiter must be either Bytes or Text");
-    auto fn = [&delimiter](const strip_optional_t<Args>&... args) {
-      return Delimiter(absl::StrJoin({args...}, delimiter));
-    };
-    if constexpr ((::arolla::is_optional_v<Args> || ...)) {
-      return WrapFnToAcceptOptionalArgs(fn)(args...);
-    } else {
-      return fn(args...);
-    }
+    using OutputT = std::conditional_t<(::arolla::is_optional_v<Args> || ...),
+                                       OptionalValue<Delimiter>, Delimiter>;
+    auto builder = CreateBuilder<OutputT>();
+    builder.AddArg(delimiter);
+    (builder.AddArg(args), ...);
+    return std::move(builder).Build();
   }
 
  private:

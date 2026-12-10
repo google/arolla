@@ -39,6 +39,12 @@ struct OpClassDetails {
   bool accepts_context;
   // List of argument ids that can be passed as function returning the value.
   std::vector<int> arg_as_function_ids;
+  // Whether the operator supports building its result incrementally via
+  // CreateBuilder, AddArg, and Build.
+  bool uses_incremental_builder = false;
+  // Whether CreateBuilder expects the output QTypePtr.
+  // Only meaningful when uses_incremental_builder is true.
+  bool incremental_builder_pass_output_qtype = false;
 };
 
 // Build system and code generation details about the operator.

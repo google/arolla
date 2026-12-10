@@ -78,6 +78,17 @@ def variadic_hello_str_join_optional():
   )
 
 
+def variadic_str_join_status_or():
+  a = M.annotation.qtype(L.a, arolla.INT32)
+  b = M.annotation.qtype(L.b, arolla.INT32)
+  return M.strings.join_with_separator(
+      b"/",
+      b"result",
+      M.strings.printf(b"%d", M.math.floordiv(a, b)),
+      b"end",
+  )
+
+
 def variadic_equation_str_printf():
   a = M.annotation.qtype(L.a, arolla.INT32)
   b = M.annotation.qtype(L.b, arolla.INT32)

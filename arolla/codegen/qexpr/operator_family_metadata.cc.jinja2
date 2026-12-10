@@ -22,6 +22,20 @@ template <class T>
 struct AcceptsContext<T, std::void_t<typename T::accepts_context>>
     : T::accepts_context {};
 
+template <class, class = void>
+struct UsesIncrementalBuilder : std::false_type {};
+template <class T>
+struct UsesIncrementalBuilder<
+    T, std::void_t<typename T::uses_incremental_builder>>
+    : T::uses_incremental_builder {};
+
+template <class, class = void>
+struct IncrementalBuilderPassOutputQType : std::false_type {};
+template <class T>
+struct IncrementalBuilderPassOutputQType<
+    T, std::void_t<typename T::incremental_builder_pass_output_qtype>>
+    : T::incremental_builder_pass_output_qtype {};
+
 void RegisterMetadata() {
   ::arolla::QExprOperatorFamilyMetadata metadata;
   metadata.name = AROLLA_OPERATOR_NAME("{{ op_family_name }}");
@@ -45,6 +59,8 @@ void RegisterMetadata() {
     .returns_status_or = ReturnsStatusOr<{{ op_family_class }}>{},
     .accepts_context = AcceptsContext<{{ op_family_class }}>{},
     .arg_as_function_ids = {},
+    .uses_incremental_builder = UsesIncrementalBuilder<{{ op_family_class }}>{},
+    .incremental_builder_pass_output_qtype = IncrementalBuilderPassOutputQType<{{ op_family_class }}>{},
   };
   ::arolla::RegisterOperatorFamilyMetadataOrDie(std::move(metadata));
 }

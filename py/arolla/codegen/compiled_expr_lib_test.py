@@ -17,6 +17,7 @@
 from absl.testing import absltest
 from absl.testing import parameterized
 from arolla import arolla
+from arolla.codegen import clib
 from arolla.codegen import compiled_expr_lib
 
 M = arolla.M
@@ -35,6 +36,23 @@ class CompiledExprLibTest(parameterized.TestCase):
   ])
   def test_get_expr_text(self, expr, expected_str):
     self.assertEqual(compiled_expr_lib.get_expr_text(expr), expected_str)
+
+  def test_uses_incremental_builder(self):
+    join_expr = M.strings.join(
+        M.annotation.qtype(L.x, arolla.TEXT),
+        M.annotation.qtype(L.y, arolla.TEXT),
+    )
+    join_data = clib.generate_operator_code(join_expr, True)
+    join_rvalue = join_data.assignments[join_data.output_id].rvalue
+    self.assertTrue(join_rvalue.uses_incremental_builder)
+    self.assertFalse(join_rvalue.incremental_builder_pass_output_qtype)
+    add_expr = M.annotation.qtype(L.a, arolla.INT32) + M.annotation.qtype(
+        L.b, arolla.INT32
+    )
+    add_data = clib.generate_operator_code(add_expr, True)
+    self.assertFalse(
+        add_data.assignments[add_data.output_id].rvalue.uses_incremental_builder
+    )
 
 
 if __name__ == '__main__':

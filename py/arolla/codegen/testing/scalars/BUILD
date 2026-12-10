@@ -403,6 +403,22 @@ compiled_exprs(
 )
 
 compiled_exprs(
+    name = "variadic_str_join_status_or",
+    testonly = 1,
+    models = {
+        "::test_namespace::GetCompiledVariadicStrJoinStatusOr": call_python_function(
+            "arolla.codegen.testing.scalars.scalars.variadic_str_join_status_or",
+            args = [],
+            deps = [":scalars"],
+        ),
+    },
+    deps = [
+        "//arolla/qexpr/operators/math:lib",
+        "//arolla/qexpr/operators/strings:lib",
+    ],
+)
+
+compiled_exprs(
     name = "variadic_equation_str_printf",
     testonly = 1,
     models = {
@@ -506,6 +522,7 @@ cc_test(
         ":variadic_equation_str_printf_optional",
         ":variadic_hello_str_join",
         ":variadic_hello_str_join_optional",
+        ":variadic_str_join_status_or",
         ":x_plus_y_optional",
         ":x_plus_y_times_32_with_named_nodes",
         ":x_plus_y_times_5",
