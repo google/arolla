@@ -333,6 +333,17 @@ QTypePtr MakeTupleQType(absl::Span<const QTypePtr> field_qtypes) {
   return TupleQTypeRegistry::instance()->GetQType(field_qtypes);
 }
 
+QTypePtr MakeTupleQTypeFromGetters(
+    absl::Span<QTypePtr (*const)()> field_qtype_getters) {
+  std::vector<QTypePtr> field_qtypes;
+  field_qtypes.reserve(field_qtype_getters.size());
+  for (QTypePtr (*getter)() : field_qtype_getters) {
+    DCHECK(getter != nullptr);
+    field_qtypes.push_back(getter());
+  }
+  return MakeTupleQType(field_qtypes);
+}
+
 TypedValue MakeTuple(absl::Span<const TypedRef> fields) {
   if (fields.empty()) {
     return MakeEmptyTuple();

@@ -94,6 +94,27 @@ TEST(TupleQType, Trivial) {
   EXPECT_THAT(value.GenReprToken(), ReprTokenEq("(34, float64{17})"));
 }
 
+TEST(TupleQType, MakeTupleQTypeFromGetters) {
+  EXPECT_EQ(MakeTupleQTypeFromGetters({}), MakeTupleQType({}));
+  static constexpr QTypePtr (*kFlatGetters[])() = {
+      &GetQType<int32_t>,
+      &GetQType<double>,
+      &GetQType<Bytes>,
+  };
+  EXPECT_EQ(MakeTupleQTypeFromGetters(kFlatGetters),
+            MakeTupleQType(
+                {GetQType<int32_t>(), GetQType<double>(), GetQType<Bytes>()}));
+  static constexpr QTypePtr (*kNestedGetters[])() = {
+      &GetQType<int32_t>,
+      []() { return MakeTupleQTypeFromGetters(kFlatGetters); },
+  };
+  EXPECT_EQ(
+      MakeTupleQTypeFromGetters(kNestedGetters),
+      MakeTupleQType({GetQType<int32_t>(),
+                      MakeTupleQType({GetQType<int32_t>(), GetQType<double>(),
+                                      GetQType<Bytes>()})}));
+}
+
 TEST(TupleQType, CopyTo) {
   auto qtype = MakeTupleQType(
       {GetQType<int32_t>(), GetQType<double>(), GetQType<Bytes>()});

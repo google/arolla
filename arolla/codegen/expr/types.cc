@@ -22,10 +22,12 @@
 #include <vector>
 
 #include "absl/base/no_destructor.h"
+#include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/status/status.h"
 #include "arolla/util/status_macros_backport.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_join.h"
 #include "absl/strings/string_view.h"
@@ -249,19 +251,32 @@ absl::StatusOr<std::string> CppTupleLiteralRepr(TypedRef value) {
   return res.str();
 }
 
-absl::StatusOr<std::string> CppTupleQTypeConstruction(QTypePtr qtype) {
+absl::StatusOr<std::string> CppQTypeGetter(QTypePtr absl_nonnull qtype);
+
+absl::StatusOr<std::string> CppTupleQTypeGetter(QTypePtr absl_nonnull qtype) {
   if (!IsTupleQType(qtype)) {
     return absl::InternalError("expected tuple QType");
   }
+  if (qtype->type_fields().empty()) {
+    return "[]() { return ::arolla::MakeTupleQType({}); }";
+  }
   std::ostringstream res;
-  res << "::arolla::MakeTupleQType({";
+  res << "([]() { static constexpr ::arolla::QTypePtr (*kQTypes[])() = {";
   bool first = true;
   for (const auto& f_slot : qtype->type_fields()) {
-    ASSIGN_OR_RETURN(std::string qtype, CppQTypeConstruction(f_slot.GetType()));
-    res << NonFirstComma(first) << qtype;
+    ASSIGN_OR_RETURN(std::string getter, CppQTypeGetter(f_slot.GetType()));
+    res << NonFirstComma(first) << getter;
   }
-  res << "})";
+  res << "}; return ::arolla::MakeTupleQTypeFromGetters(kQTypes); })";
   return res.str();
+}
+
+absl::StatusOr<std::string> CppQTypeGetter(QTypePtr absl_nonnull qtype) {
+  if (IsTupleQType(qtype)) {
+    return CppTupleQTypeGetter(qtype);
+  }
+  ASSIGN_OR_RETURN(std::string type_name, CppTypeName(qtype));
+  return absl::StrFormat("&::arolla::GetQType<%s>", type_name);
 }
 
 }  // namespace
@@ -351,7 +366,11 @@ absl::StatusOr<std::string> CppTypeName(QTypePtr qtype) {
 
 absl::StatusOr<std::string> CppQTypeConstruction(QTypePtr qtype) {
   if (IsTupleQType(qtype)) {
-    return CppTupleQTypeConstruction(qtype);
+    if (qtype->type_fields().empty()) {
+      return "::arolla::MakeTupleQType({})";
+    }
+    ASSIGN_OR_RETURN(std::string getter, CppTupleQTypeGetter(qtype));
+    return absl::StrCat(getter, "()");
   }
   ASSIGN_OR_RETURN(std::string type_name, CppTypeName(qtype));
   return absl::StrFormat("::arolla::GetQType<%s>()", type_name);

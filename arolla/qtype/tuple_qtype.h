@@ -34,6 +34,12 @@ bool IsTupleQType(QTypePtr absl_nullable qtype);
 // Returns the tuple qtype corresponding to the provided field qtypes.
 QTypePtr MakeTupleQType(absl::Span<const QTypePtr> field_qtypes);
 
+// Returns the tuple qtype corresponding to the field qtypes returned by
+// invoking each getter. Useful for code generation to avoid building large
+// QTypePtr arrays on the stack.
+QTypePtr MakeTupleQTypeFromGetters(
+    absl::Span<QTypePtr (*const)()> field_qtype_getters);
+
 // Returns a TypedValue containing a tuple of the given fields.
 TypedValue MakeTuple(absl::Span<const TypedRef> fields);
 

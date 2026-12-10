@@ -14,12 +14,15 @@
 //
 #include "arolla/codegen/expr/types.h"
 
+#include <cstdint>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "absl/status/status_matchers.h"
 #include "arolla/qtype/base_types.h"
 #include "arolla/qtype/qtype_traits.h"
 #include "arolla/qtype/simple_qtype.h"
+#include "arolla/qtype/tuple_qtype.h"
 #include "arolla/qtype/typed_ref.h"
 #include "arolla/util/fingerprint.h"
 
@@ -52,6 +55,29 @@ TEST(CppTypeName, Sanity) {
 TEST(CppLiteralRepr, Sanity) {
   EXPECT_THAT(CppLiteralRepr(TypedRef::FromValue(1)),
               IsOkAndHolds("int32_t{1}"));
+}
+
+TEST(CppQTypeConstruction, Sanity) {
+  EXPECT_THAT(CppQTypeConstruction(GetQType<float>()),
+              IsOkAndHolds("::arolla::GetQType<float>()"));
+  EXPECT_THAT(CppQTypeConstruction(MakeTupleQType({})),
+              IsOkAndHolds("::arolla::MakeTupleQType({})"));
+  EXPECT_THAT(
+      CppQTypeConstruction(
+          MakeTupleQType({GetQType<int32_t>(), GetQType<float>()})),
+      IsOkAndHolds("([]() { static constexpr ::arolla::QTypePtr (*kQTypes[])() "
+                   "= {&::arolla::GetQType<int32_t>, "
+                   "&::arolla::GetQType<float>}; return "
+                   "::arolla::MakeTupleQTypeFromGetters(kQTypes); })()"));
+  EXPECT_THAT(
+      CppQTypeConstruction(MakeTupleQType(
+          {MakeTupleQType({}), MakeTupleQType({GetQType<int32_t>()})})),
+      IsOkAndHolds(
+          "([]() { static constexpr ::arolla::QTypePtr (*kQTypes[])() = {[]() "
+          "{ return ::arolla::MakeTupleQType({}); }, ([]() { static constexpr "
+          "::arolla::QTypePtr (*kQTypes[])() = {&::arolla::GetQType<int32_t>}; "
+          "return ::arolla::MakeTupleQTypeFromGetters(kQTypes); })}; return "
+          "::arolla::MakeTupleQTypeFromGetters(kQTypes); })()"));
 }
 
 TEST(RegisterCppType, Sanity) {
