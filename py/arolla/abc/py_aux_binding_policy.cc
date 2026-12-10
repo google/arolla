@@ -138,8 +138,8 @@ PyObject* absl_nullable AuxMakePythonSignature(
 }
 
 bool AuxBindArguments(const ::arolla::expr::ExprOperatorSignature& signature,
-                      PyObject* absl_nonnull* absl_nullable args, size_t nargsf,
-                      PyObject* absl_nullable kwnames,
+                      PyObject* absl_nonnull const* absl_nullable args,
+                      size_t nargsf, PyObject* absl_nullable kwnames,
                       std::vector<QValueOrExpr>* absl_nonnull result,
                       AuxBindingPolicyPtr* absl_nullable policy) {
   DCheckPyGIL();
@@ -227,7 +227,7 @@ class PyAuxBindingPolicy final : public AuxBindingPolicy {
 
   bool BindArguments(
       const ExprOperatorSignature& signature,
-      PyObject* absl_nonnull* absl_nullable py_args, size_t nargsf,
+      PyObject* absl_nonnull const* absl_nullable py_args, size_t nargsf,
       PyObject* absl_nullable py_tuple_kwnames,
       std::vector<QValueOrExpr>* absl_nonnull result) const final {
     DCHECK_OK(ValidateSignature(signature));
@@ -244,9 +244,10 @@ class PyAuxBindingPolicy final : public AuxBindingPolicy {
     if (nargsf & PY_VECTORCALL_ARGUMENTS_OFFSET) {
       // Apply the optimization:
       // https://docs.python.org/3/c-api/call.html#c.PY_VECTORCALL_ARGUMENTS_OFFSET
-      auto* const tmp = py_args[-1];
-      absl::Cleanup guard = [&] { py_args[-1] = tmp; };
-      py_args[-1] = py_signature.get();
+      auto** const mutable_py_args = const_cast<PyObject**>(py_args);
+      auto* const tmp = mutable_py_args[-1];
+      absl::Cleanup guard = [&] { mutable_py_args[-1] = tmp; };
+      mutable_py_args[-1] = py_signature.get();
       py_result = PyObjectPtr::Own(
           PyObject_Vectorcall(py_callable_bind_arguments_.get(), py_args - 1,
                               args_count + 1, py_tuple_kwnames));
@@ -347,7 +348,7 @@ class PyAdHocAuxBindingPolicy final : public AuxBindingPolicy {
 
   bool BindArguments(
       const ExprOperatorSignature&,
-      PyObject* absl_nonnull* absl_nullable py_args, size_t nargsf,
+      PyObject* absl_nonnull const* absl_nullable py_args, size_t nargsf,
       PyObject* absl_nullable py_tuple_kwnames,
       std::vector<QValueOrExpr>* absl_nonnull result) const final {
     DCheckPyGIL();

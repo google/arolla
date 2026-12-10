@@ -68,9 +68,10 @@ static PyObject kSentinelDefaultValue;
 static PyObject kSentinelVarArgs;
 
 // Note: The order of keys in `PyVarKwargs` is defined by the memory
-// addresses of the stored values, which are of type `PyObject**`.
-using PyVarKwarg = absl::flat_hash_map<absl::string_view,
-                                       PyObject* absl_nonnull* absl_nonnull>;
+// addresses of the stored values, which are of type `PyObject* const*`.
+using PyVarKwarg =
+    absl::flat_hash_map<absl::string_view,
+                        PyObject* absl_nonnull const* absl_nonnull>;
 
 void ReportMissingPositionalParameters(
     absl::Span<const absl::string_view> missing_positional_params);
@@ -95,10 +96,10 @@ void ReportUnprocessedKeywordArguments(const PyVarKwarg& py_var_kwargs);
 // `false` and sets the corresponding Python exception.
 bool ClassicBindArguments(
     const ExprOperatorSignature& signature,
-    PyObject* absl_nonnull* absl_nullable py_args, size_t nargsf,
+    PyObject* absl_nonnull const* absl_nullable py_args, size_t nargsf,
     PyObject* absl_nullable py_tuple_kwnames,
     std::vector<PyObject* absl_nonnull>& result_py_bound_args,
-    absl::Span<PyObject* absl_nonnull>& result_py_var_args) {
+    absl::Span<PyObject* const absl_nonnull>& result_py_var_args) {
   const auto& params = signature.parameters;
   const size_t py_args_size = PyVectorcall_NARGS(nargsf);
 
@@ -141,7 +142,8 @@ bool ClassicBindArguments(
   bool has_unprocessed_positional_arguments = false;
   if (i < params.size() && params[i].kind == Param::Kind::kVariadicPositional) {
     result_py_bound_args.push_back(&kSentinelVarArgs);
-    result_py_var_args = absl::Span<PyObject*>(py_args + i, py_args_size - i);
+    result_py_var_args =
+        absl::Span<PyObject* const>(py_args + i, py_args_size - i);
     i += 1;
   } else {
     has_unprocessed_positional_arguments = (i < py_args_size);
@@ -298,13 +300,13 @@ bool ClassicBoxBoundArguments(
 
 bool ClassicAuxBindingPolicyWithCustomBoxing::BindArguments(
     const ExprOperatorSignature& signature,
-    PyObject* absl_nonnull* absl_nullable py_args, size_t nargsf,
+    PyObject* absl_nonnull const* absl_nullable py_args, size_t nargsf,
     PyObject* absl_nullable py_tuple_kwnames,
     std::vector<QValueOrExpr>* absl_nonnull result) const {
   DCHECK_OK(ValidateSignature(signature));
   DCheckPyGIL();
   std::vector<PyObject*> py_bound_args;
-  absl::Span<PyObject*> py_var_args;
+  absl::Span<PyObject* const> py_var_args;
   if (!ClassicBindArguments(signature, py_args, nargsf, py_tuple_kwnames,
                             py_bound_args, py_var_args)) {
     return false;
