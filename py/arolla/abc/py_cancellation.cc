@@ -489,8 +489,8 @@ PyObject* PyRaiseIfCancelled(PyObject* /*self*/, PyObject* /*py_arg*/) {
 //     *args: Any,
 //     **kwargs: Any
 // ) -> Any
-PyObject* PyRunInCancellationContext(PyObject* /*self*/, PyObject** py_args,
-                                     Py_ssize_t nargs,
+PyObject* PyRunInCancellationContext(PyObject* /*self*/,
+                                     PyObject* const* py_args, Py_ssize_t nargs,
                                      PyObject* py_tuple_kwnames) {
   DCheckPyGIL();
   // Parse the arguments.
@@ -536,7 +536,7 @@ PyObject* PyRunInCancellationContext(PyObject* /*self*/, PyObject** py_args,
 // def run_in_default_cancellation_context(
 //     fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any
 PyObject* PyRunInDefaultCancellationContext(PyObject* /*self*/,
-                                            PyObject** py_args,
+                                            PyObject* const* py_args,
                                             Py_ssize_t nargs,
                                             PyObject* py_tuple_kwnames) {
   DCheckPyGIL();

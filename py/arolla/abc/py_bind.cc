@@ -62,7 +62,7 @@ using ::arolla::expr::RegisteredOperator;
 // def make_operator_node(
 //     op: str|QValue, inputs: tuple[QValue|Expr, ...] = (), /
 // ) -> Expr
-PyObject* PyMakeOperatorNode(PyObject* /*self*/, PyObject** py_args,
+PyObject* PyMakeOperatorNode(PyObject* /*self*/, PyObject* const* py_args,
                              Py_ssize_t nargs) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope_guard;
@@ -115,7 +115,7 @@ PyObject* PyMakeOperatorNode(PyObject* /*self*/, PyObject** py_args,
 // def unsafe_make_operator_node(
 //     op: str|QValue, inputs: tuple[QValue|Expr, ...] = (), /
 // ) -> Expr
-PyObject* PyUnsafeMakeOperatorNode(PyObject* /*self*/, PyObject** py_args,
+PyObject* PyUnsafeMakeOperatorNode(PyObject* /*self*/, PyObject* const* py_args,
                                    Py_ssize_t nargs) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope_guard;
@@ -259,8 +259,8 @@ PyObject* PyBindOp(PyObject* /*self*/, PyObject* const* py_args,
 // def aux_bind_op(
 //     op: str|QValue, /, *args: QValue|Expr, **kwargs: QValue|Expr
 // ) -> QValue
-PyObject* PyAuxBindOp(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
-                      PyObject* py_tuple_kwnames) {
+PyObject* PyAuxBindOp(PyObject* /*self*/, PyObject* const* py_args,
+                      Py_ssize_t nargs, PyObject* py_tuple_kwnames) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope_guard;
   if (nargs == 0) {
@@ -278,8 +278,9 @@ PyObject* PyAuxBindOp(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
   ASSIGN_OR_RETURN(auto signature, op->GetSignature(), SetPyErrFromStatus(_));
   std::vector<QValueOrExpr> bound_args;
   AuxBindingPolicyPtr policy_implementation;
-  if (!AuxBindArguments(*signature, py_args + 1, nargs - 1, py_tuple_kwnames,
-                        &bound_args, &policy_implementation)) {
+  if (!AuxBindArguments(*signature, const_cast<PyObject**>(py_args + 1),
+                        nargs - 1, py_tuple_kwnames, &bound_args,
+                        &policy_implementation)) {
     return nullptr;
   }
   std::vector<ExprNodePtr> node_deps(bound_args.size());
@@ -325,7 +326,7 @@ PyObject* PyAuxBindOp(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
 //     op_or_signature: Signature|Operator|str, /,
 //     *args: QValue|Expr, **kwargs: QValue|Expr
 // ) -> tuple[QValue|Expr, ...]
-PyObject* PyAuxBindArguments(PyObject* /*self*/, PyObject** py_args,
+PyObject* PyAuxBindArguments(PyObject* /*self*/, PyObject* const* py_args,
                              Py_ssize_t nargs, PyObject* py_tuple_kwnames) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope_guard;
@@ -334,8 +335,9 @@ PyObject* PyAuxBindArguments(PyObject* /*self*/, PyObject** py_args,
       [&](const ExprOperatorSignature& signature) -> PyObject* absl_nullable {
     std::vector<QValueOrExpr> bound_args;
     AuxBindingPolicyPtr policy_implementation;
-    if (!AuxBindArguments(signature, py_args + 1, nargs - 1, py_tuple_kwnames,
-                          &bound_args, &policy_implementation)) {
+    if (!AuxBindArguments(signature, const_cast<PyObject**>(py_args + 1),
+                          nargs - 1, py_tuple_kwnames, &bound_args,
+                          &policy_implementation)) {
       return nullptr;
     }
     auto py_tuple_result = PyObjectPtr::Own(PyTuple_New(bound_args.size()));
@@ -422,8 +424,8 @@ struct PyOperatorCallDescriptorObject final {
 PyObject* absl_nullable PyOperatorCallDescriptor_vectorcall(
     PyObject* /*self*/, PyObject* const* py_args, size_t nargsf,
     PyObject* py_tuple_kwnames) {
-  return PyAuxBindOp(nullptr, const_cast<PyObject**>(py_args),
-                     PyVectorcall_NARGS(nargsf), py_tuple_kwnames);
+  return PyAuxBindOp(nullptr, py_args, PyVectorcall_NARGS(nargsf),
+                     py_tuple_kwnames);
 }
 
 PyObject* absl_nullable PyOperatorCallDescriptor_descr_get(

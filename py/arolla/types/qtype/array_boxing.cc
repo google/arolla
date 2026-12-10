@@ -163,7 +163,7 @@ PyObject* PyDenseArrayTFromValues(PyObject* /*self*/, PyObject* py_arg) {
 }
 
 // def get_array_item(array: QValue, i: int, /) -> QValue
-PyObject* PyGetArrayItem(PyObject* /*self*/, PyObject** py_args,
+PyObject* PyGetArrayItem(PyObject* /*self*/, PyObject* const* py_args,
                          Py_ssize_t nargs) {
   using GetItemFn = PyObject* (*)(const TypedValue&, int64_t);
   static constexpr auto gen_getitem_fn = [](auto meta_array_traits,

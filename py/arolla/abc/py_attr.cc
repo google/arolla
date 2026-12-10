@@ -201,7 +201,7 @@ PyTypeObject PyAttr_Type = {
 // def infer_attr(
 //     op: str|QValue, input_attrs: tuple[Attr|QType|None, ...] = (), /
 // ) -> Expr
-PyObject* PyInferAttr(PyObject* /*self*/, PyObject** py_args,
+PyObject* PyInferAttr(PyObject* /*self*/, PyObject* const* py_args,
                       Py_ssize_t nargs) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope_guard;

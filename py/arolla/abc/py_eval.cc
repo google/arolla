@@ -70,7 +70,8 @@ using ::arolla::expr::PostOrder;
 // def invoke_op(
 //     op: str|QValue, input_qvalues: tuple[QValue, ...] = (), /
 // ) -> QValue
-PyObject* PyInvokeOp(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs) {
+PyObject* PyInvokeOp(PyObject* /*self*/, PyObject* const* py_args,
+                     Py_ssize_t nargs) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope;
   if (nargs < 1) {
@@ -195,8 +196,8 @@ class ExprInfoCache {
 // def arolla.abc.eval_expr(
 //     expr: Expr, options: dict[str, Any] = {}, /, **input_qvalues: QValue
 // ) -> QValue
-PyObject* PyEvalExpr(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
-                     PyObject* py_tuple_kwnames) {
+PyObject* PyEvalExpr(PyObject* /*self*/, PyObject* const* py_args,
+                     Py_ssize_t nargs, PyObject* py_tuple_kwnames) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope;
   if (nargs < 1) {
@@ -299,8 +300,8 @@ PyObject* PyEvalExpr(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
 // def aux_eval_op(
 //     op: str|QValue, /, *args: Any, **kwargs: Any
 // ) -> QValue
-PyObject* PyAuxEvalOp(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
-                      PyObject* py_tuple_kwnames) {
+PyObject* PyAuxEvalOp(PyObject* /*self*/, PyObject* const* py_args,
+                      Py_ssize_t nargs, PyObject* py_tuple_kwnames) {
   DCheckPyGIL();
   PyCancellationScope cancellation_scope;
   if (nargs == 0) {
@@ -319,8 +320,8 @@ PyObject* PyAuxEvalOp(PyObject* /*self*/, PyObject** py_args, Py_ssize_t nargs,
   // Bind the arguments.
   ASSIGN_OR_RETURN(auto signature, op->GetSignature(), SetPyErrFromStatus(_));
   std::vector<QValueOrExpr> bound_args;
-  if (!AuxBindArguments(*signature, py_args + 1, nargs - 1, py_tuple_kwnames,
-                        &bound_args)) {
+  if (!AuxBindArguments(*signature, const_cast<PyObject**>(py_args + 1),
+                        nargs - 1, py_tuple_kwnames, &bound_args)) {
     return nullptr;
   }
 
