@@ -320,8 +320,8 @@ PyObject* PyAuxEvalOp(PyObject* /*self*/, PyObject* const* py_args,
   // Bind the arguments.
   ASSIGN_OR_RETURN(auto signature, op->GetSignature(), SetPyErrFromStatus(_));
   std::vector<QValueOrExpr> bound_args;
-  if (!AuxBindArguments(*signature, const_cast<PyObject**>(py_args + 1),
-                        nargs - 1, py_tuple_kwnames, &bound_args)) {
+  if (!AuxBindArguments(*signature, py_args + 1, nargs - 1, py_tuple_kwnames,
+                        &bound_args)) {
     return nullptr;
   }
 
