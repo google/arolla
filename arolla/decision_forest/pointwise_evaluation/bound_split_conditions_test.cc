@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -61,6 +62,40 @@ TEST(BoundConditions, IntervalSplitCondition) {
 
   context.Set(slot, {});
   EXPECT_EQ(bound_interval(context), false);
+}
+
+TEST(BoundConditions, IntervalBoundConditionEdgeCases) {
+  constexpr float kInf = std::numeric_limits<float>::infinity();
+  constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+
+  FrameLayout::Builder bldr;
+  auto slot = bldr.AddSlot<OptionalValue<float>>();
+  auto layout = std::move(bldr).Build();
+  MemoryAllocation alloc(&layout);
+  FramePtr context = alloc.frame();
+  std::vector<TypedSlot> typed_slots = {TypedSlot::FromSlot(slot)};
+
+  ASSERT_OK_AND_ASSIGN(auto closed_interval,
+                       IntervalBoundCondition::Create(
+                           IntervalSplit(0, 0.0f, 2.0f), typed_slots));
+  ASSERT_OK_AND_ASSIGN(auto left_unbounded,
+                       IntervalBoundCondition::Create(
+                           IntervalSplit(0, -kInf, 0.0f), typed_slots));
+  ASSERT_OK_AND_ASSIGN(auto right_unbounded,
+                       IntervalBoundCondition::Create(
+                           IntervalSplit(0, 0.0f, kInf), typed_slots));
+
+  for (float v :
+       {-kInf, -1.0f, -0.0f, 0.0f, 1.0f, 2.0f, 3.0f, kInf, kNan, -kNan}) {
+    context.Set(slot, v);
+    EXPECT_EQ(closed_interval(context), 0.0f <= v && v <= 2.0f);
+    EXPECT_EQ(left_unbounded(context), -kInf <= v && v <= 0.0f);
+    EXPECT_EQ(right_unbounded(context), 0.0f <= v && v <= kInf);
+  }
+  context.Set(slot, {});
+  EXPECT_FALSE(closed_interval(context));
+  EXPECT_FALSE(left_unbounded(context));
+  EXPECT_FALSE(right_unbounded(context));
 }
 
 TEST(BoundConditions, SetOfValuesSplitCondition) {

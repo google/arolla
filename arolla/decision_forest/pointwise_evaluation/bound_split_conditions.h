@@ -47,7 +47,8 @@ struct IntervalBoundCondition {
   float left, right;
   bool operator()(const ConstFramePtr ctx) const {
     OptionalValue<float> v = ctx.Get(input_slot);
-    return v.present && left <= v.value && v.value <= right;
+    // Use `&` instead of `&&` to keep the range check branchless.
+    return v.present && ((left <= v.value) & (v.value <= right));
   }
 
   using cond_type = IntervalSplitCondition;
