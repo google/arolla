@@ -120,7 +120,7 @@ def make_build_script(
         deps = deps,
         data = data,
         tags = tags,
-        **kwargs
+        **({"type_checking": False} | kwargs)
     )
 
     return py_bin_name
