@@ -34,46 +34,45 @@ namespace arolla {
 inline constexpr absl::string_view kJoinOperatorName =
     "strings._join_with_separator";
 
+namespace strings_internal {
+
+class JoinBuilderBase {
+ public:
+  void AddPart(absl::string_view part);
+  void MarkMissing();
+
+ protected:
+  enum class State { kNeedDelimiter, kFirstPart, kNextPart, kMissing };
+  State state_ = State::kNeedDelimiter;
+  std::string delimiter_;
+  std::string result_;
+};
+
+}  // namespace strings_internal
+
 class JoinOperatorFamily : public OperatorFamily {
  public:
   using uses_incremental_builder = std::true_type;
 
   // Incremental builder used by codegen to append parts one by one.
   template <typename OutputT>
-  class Builder {
+  class Builder : private strings_internal::JoinBuilderBase {
    public:
     using StringType = strip_optional_t<OutputT>;
     static_assert(std::is_same_v<StringType, Bytes> ||
                       std::is_same_v<StringType, Text>,
                   "output must be Bytes, Text, or OptionalValue thereof");
 
-    void AddArg(const StringType& arg) {
-      if (state_ == State::kMissing) {
-        return;
-      }
-      absl::string_view view = arg;
-      if (state_ == State::kNeedDelimiter) {
-        delimiter_.assign(view.data(), view.size());
-        state_ = State::kFirstPart;
-        return;
-      }
-      if (state_ == State::kNextPart) {
-        result_.append(delimiter_);
-      } else {
-        state_ = State::kNextPart;
-      }
-      result_.append(view.data(), view.size());
-    }
+    void AddArg(const StringType& arg) { AddPart(arg); }
 
     void AddArg(const OptionalValue<StringType>& arg) {
       static_assert(is_optional_v<OutputT>,
                     "optional argument requires optional output");
       if (!arg.present) {
-        state_ = State::kMissing;
-        result_.clear();
+        MarkMissing();
         return;
       }
-      AddArg(arg.value);
+      AddPart(arg.value);
     }
 
     OutputT Build() && {
@@ -84,12 +83,6 @@ class JoinOperatorFamily : public OperatorFamily {
       }
       return OutputT(StringType(std::move(result_)));
     }
-
-   private:
-    enum class State { kNeedDelimiter, kFirstPart, kNextPart, kMissing };
-    State state_ = State::kNeedDelimiter;
-    std::string delimiter_;
-    std::string result_;
   };
 
   template <typename OutputT>

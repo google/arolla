@@ -202,6 +202,32 @@ absl::StatusOr<OperatorPtr> GetJoinOperator(
       std::make_unique<JoinOperator<StringType>>(input_types, output_type));
 }
 
+namespace strings_internal {
+
+void JoinBuilderBase::AddPart(absl::string_view part) {
+  if (state_ == State::kMissing) {
+    return;
+  }
+  if (state_ == State::kNeedDelimiter) {
+    delimiter_.assign(part);
+    state_ = State::kFirstPart;
+    return;
+  }
+  if (state_ == State::kNextPart) {
+    result_.append(delimiter_);
+  } else {
+    state_ = State::kNextPart;
+  }
+  result_.append(part);
+}
+
+void JoinBuilderBase::MarkMissing() {
+  state_ = State::kMissing;
+  result_.clear();
+}
+
+}  // namespace strings_internal
+
 absl::StatusOr<OperatorPtr> JoinOperatorFamily::DoGetOperator(
     absl::Span<const QTypePtr> input_types, QTypePtr output_type) const {
   if (input_types.size() < 2) {
