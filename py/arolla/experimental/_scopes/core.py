@@ -75,12 +75,12 @@ class Scope:
     self._children: weakref.WeakValueDictionary[str, Scope] = (
         weakref.WeakValueDictionary()
     )
-    # Up-subscribers `fn(path, msg)`.
-    self._up: list[Callable[[Path, message.Message], Any]] = []
+    # Up-subscribers `fn(msg, path)`.
+    self._up: list[Callable[[message.Message, Path], Any]] = []
     # Down-subscribers `fn(msg)`.
     self._down: list[Callable[[message.Message], Any]] = []
-    # Bridge callbacks `fn(path, msg)`.
-    self._bridges: list[Callable[[Path, message.Message], Any]] = []
+    # Bridge callbacks `fn(msg, path)`.
+    self._bridges: list[Callable[[message.Message, Path], Any]] = []
     if parent is not None:
       with parent._lock:
         parent._children[self.id] = self
@@ -109,7 +109,7 @@ class Scope:
     while node is not None:
       # pylint: disable-next=protected-access
       for fn in node._snapshot(node._up):
-        _call_safe(fn, path, msg)
+        _call_safe(fn, msg, path)
       path = (node.id, *path)
       node = node.parent
 
@@ -130,7 +130,7 @@ class Scope:
       for fn in self._snapshot(self._down):
         _call_safe(fn, msg)
       for fn in self._snapshot(self._bridges):
-        _call_safe(fn, (), msg)
+        _call_safe(fn, msg, ())
       return
     with self._lock:
       child = self._children.get(path[0])
@@ -138,12 +138,12 @@ class Scope:
       child.send_down(msg, path[1:])
       return
     for fn in self._snapshot(self._bridges):
-      _call_safe(fn, path, msg)
+      _call_safe(fn, msg, path)
 
   def subscribe_up(
-      self, fn: Callable[[Path, message.Message], Any]
+      self, fn: Callable[[message.Message, Path], Any]
   ) -> Subscription:
-    """Calls `fn(path, msg)` for every message sent up to this scope.
+    """Calls `fn(msg, path)` for every message sent up to this scope.
 
     Args:
       fn: The subscriber; it must not block. `path` is the sender's path
@@ -168,9 +168,9 @@ class Scope:
     return self._add(self._down, fn)
 
   def attach_bridge(
-      self, fn: Callable[[Path, message.Message], Any]
+      self, fn: Callable[[message.Message, Path], Any]
   ) -> Subscription:
-    """Calls `fn(path, msg)` for the messages `send_down()` gives to bridges.
+    """Calls `fn(msg, path)` for the messages `send_down()` gives to bridges.
 
     See `send_down()` for which messages reach this scope's bridges, and with
     what `path`. Meant for bridges, which forward the messages to the other

@@ -34,8 +34,8 @@ class ScopeTest(absltest.TestCase):
     mid = Scope(parent=root)
     leaf = Scope(parent=mid)
     seen = []
-    sub = root.subscribe_up(lambda p, m: seen.append(('root', p, m)))
-    mid.subscribe_up(lambda p, m: seen.append(('mid', p, m)))
+    sub = root.subscribe_up(lambda m, p: seen.append(('root', p, m)))
+    mid.subscribe_up(lambda m, p: seen.append(('mid', p, m)))
 
     msg = Delta(a=7)
     other = Cancel(str='other type')
@@ -62,8 +62,8 @@ class ScopeTest(absltest.TestCase):
     root = Scope()
     stand_in = Scope(parent=root)
     seen = []
-    root.subscribe_up(lambda p, m: seen.append((p, m)))
-    stand_in.subscribe_up(lambda p, m: seen.append((p, m)))
+    root.subscribe_up(lambda m, p: seen.append((p, m)))
+    stand_in.subscribe_up(lambda m, p: seen.append((p, m)))
 
     msg = Delta(a=1)
     stand_in.relay_up(msg, ('a', 'b'))
@@ -79,7 +79,7 @@ class ScopeTest(absltest.TestCase):
     for name, s in (('root', root), ('mid', mid), ('leaf', leaf)):
       s.subscribe_down(lambda m, n=name: got.append((n, m)))
     bridged = []
-    leaf.attach_bridge(lambda p, m: bridged.append(p))
+    leaf.attach_bridge(lambda m, p: bridged.append(p))
 
     msg = Cancel(str='self')
     root.send_down(msg, ())
@@ -111,12 +111,12 @@ class ScopeTest(absltest.TestCase):
     leaf = Scope(parent=Scope(parent=Scope(parent=root)))
     got = []
     leaf.subscribe_down(got.append)
-    root.subscribe_up(lambda p, _: root.send_down(Cancel(str='stop'), p))
+    root.subscribe_up(lambda _, p: root.send_down(Cancel(str='stop'), p))
     leaf.send_up(Delta(a=1))
     self.assertEqual(got, [Cancel(str='stop')])
 
     got.clear()
-    leaf.subscribe_up(lambda p, _: leaf.send_down(Cancel(str='self'), p))
+    leaf.subscribe_up(lambda _, p: leaf.send_down(Cancel(str='self'), p))
     leaf.send_up(Delta(a=2))
     self.assertEqual(got, [Cancel(str='self'), Cancel(str='stop')])
 
@@ -148,23 +148,23 @@ class ScopeTest(absltest.TestCase):
     seen_down = []
     bridged = []
 
-    def _bad_up(unused_path: core.Path, unused_msg: message.Message) -> None:
+    def _bad_up(unused_msg: message.Message, unused_path: core.Path) -> None:
       raise RuntimeError('up boom')
 
     def _bad_down(unused_msg: message.Message) -> None:
       raise RuntimeError('down boom')
 
     def _bad_bridge(
-        unused_path: core.Path, unused_msg: message.Message
+        unused_msg: message.Message, unused_path: core.Path
     ) -> None:
       raise RuntimeError('bridge boom')
 
     root.subscribe_up(_bad_up)
-    root.subscribe_up(lambda p, m: seen_up.append(m))
+    root.subscribe_up(lambda m, p: seen_up.append(m))
     root.subscribe_down(_bad_down)
     root.subscribe_down(seen_down.append)
     root.attach_bridge(_bad_bridge)
-    root.attach_bridge(lambda p, m: bridged.append(p))
+    root.attach_bridge(lambda m, p: bridged.append(p))
 
     with self.assertLogs(core.__name__, 'ERROR') as logs:
       root.send_up(Delta(a=1))
@@ -184,12 +184,12 @@ class ScopeTest(absltest.TestCase):
     calls = 0
     seen = []
 
-    def _once(unused_path: core.Path, unused_msg: message.Message) -> None:
+    def _once(unused_msg: message.Message, unused_path: core.Path) -> None:
       nonlocal calls
       calls += 1
       subs[0].unsubscribe()
 
-    def _reentrant_up(unused_path: core.Path, msg: message.Message) -> None:
+    def _reentrant_up(msg: message.Message, unused_path: core.Path) -> None:
       seen.append(('up', msg))
       if msg == Delta(a=1):
         child.send_up(Delta(a=2))
@@ -226,7 +226,7 @@ class ScopeTest(absltest.TestCase):
     parent = Scope()
     target = Scope(parent=parent)
     released = []
-    parent.subscribe_up(lambda p, m: released.append(m))
+    parent.subscribe_up(lambda m, p: released.append(m))
 
     class _CollectingId(str):
 

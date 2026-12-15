@@ -40,7 +40,7 @@ class ScopeContextTest(absltest.TestCase):
     events = []
     with _child() as session:
       self.assertIsNone(session.parent)  # No current scope: a root.
-      session.subscribe_up(lambda p, m: events.append((p, m)))
+      session.subscribe_up(lambda m, p: events.append((p, m)))
       self.assertIs(scoping.current_scope(), session)
       scoping.send_up(Delta(a=10))
 
@@ -57,7 +57,7 @@ class ScopeContextTest(absltest.TestCase):
   def test_detach_with_enter_none(self):
     seen = []
     outer = Scope()
-    outer.subscribe_up(lambda _, m: seen.append(m))
+    outer.subscribe_up(lambda m, _: seen.append(m))
 
     with scoping.enter(outer):
       with scoping.enter(None) as detached:
@@ -147,7 +147,7 @@ class ScopeContextTest(absltest.TestCase):
       scoping.send_up(Delta(a=1))  # Dropped.
 
     with _child() as root:
-      root.subscribe_up(lambda _, m: seen.append(m))
+      root.subscribe_up(lambda m, _: seen.append(m))
       t = threading.Thread(target=_thread_body)
       t.start()
       t.join(timeout=5.0)

@@ -28,16 +28,17 @@ up-subscriber and `scope.subscribe_down(fn)` a down-subscriber. Each returns a
 every message, whatever its type, and filter for themselves.
 
 *   **Up.** `scope.send_up(msg)` calls the up-subscribers of `scope` and of each
-    of its ancestors as `fn(path, msg)`, where `path` is the sender's path
+    of its ancestors as `fn(msg, path)`, where `path` is the sender's path
     relative to the subscriber's scope.
 *   **Down.** `scope.send_down(msg, path)` calls the down-subscribers of the
     single scope at `path` below `scope`, as `fn(msg)`. Neither the scopes in
     between nor the target's descendants receive it. A message for a path that
     leads nowhere is dropped, unless a bridge takes it (see below).
 
-The path an up-subscriber receives is a valid `send_down()` path on its own
-scope, so a subscriber can reply to the sender. Effects on a whole subtree, such
-as cancelling it, are up to the receivers: e.g. each scope's cancellation
+A path always comes after the message it goes with, in calls and callbacks
+alike. The path an up-subscriber receives is a valid `send_down()` path on its
+own scope, so a subscriber can reply to the sender. Effects on a whole subtree,
+such as cancelling it, are up to the receivers: e.g. each scope's cancellation
 context can be chained to its parent's.
 
 ## Current scope
@@ -143,7 +144,7 @@ A bridge connects a scope to scopes outside its local subtree, most commonly to
 the root of a tree in another process. The two directions are wired separately:
 
 *   **Down.** A callback registered with `scope.attach_bridge(fn)` is called as
-    `fn(path, msg)` for every message sent down to `scope` (with `path=()`), and
+    `fn(msg, path)` for every message sent down to `scope` (with `path=()`), and
     for every message whose path continues below `scope` but not to a local
     child (with the rest of the path). The bridge forwards these to the other
     side, which delivers them with `send_down(msg, path)` from its root.
