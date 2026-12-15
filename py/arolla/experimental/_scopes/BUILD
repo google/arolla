@@ -41,3 +41,25 @@ py_test(
         "@com_google_protobuf//:protobuf_python",
     ],
 )
+
+py_library(
+    name = "scoping",
+    srcs = ["scoping.py"],
+    deps = [
+        ":core",
+        "//py:python_path",
+        "@com_google_protobuf//:protobuf_python",
+    ],
+)
+
+py_test(
+    name = "scoping_test",
+    size = "small",
+    srcs = ["scoping_test.py"],
+    deps = [
+        ":scoping",
+        "//arolla/proto/testing:test_py_proto",
+        "//py:python_path",
+        "@com_google_absl_py//absl/testing:absltest",
+    ],
+)

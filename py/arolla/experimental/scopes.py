@@ -15,9 +15,14 @@
 """Experimental API for bidirectional scopes; see _scopes/README.md."""
 
 from arolla.experimental._scopes import core as _core
+from arolla.experimental._scopes import scoping as _scoping
 
 # go/keep-sorted start
 Path = _core.Path
 Scope = _core.Scope
 Subscription = _core.Subscription
+current_scope = _scoping.current_scope
+enter = _scoping.enter
+send_up = _scoping.send_up
+subscribe_down = _scoping.subscribe_down
 # go/keep-sorted end

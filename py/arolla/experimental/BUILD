@@ -55,6 +55,7 @@ py_library(
     deps = [
         "//py:python_path",
         "//py/arolla/experimental/_scopes:core",
+        "//py/arolla/experimental/_scopes:scoping",
     ],
 )
 

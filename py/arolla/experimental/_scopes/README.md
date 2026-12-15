@@ -40,6 +40,80 @@ scope, so a subscriber can reply to the sender. Effects on a whole subtree, such
 as cancelling it, are up to the receivers: e.g. each scope's cancellation
 context can be chained to its parent's.
 
+## Current scope
+
+`arolla.experimental.scopes` also tracks a *current scope* for each execution
+context, so that library code can send and listen without being passed a
+`Scope`: `scopes.send_up(msg)` sends up from the current scope, and
+`scopes.subscribe_down(fn)` subscribes on it. Observing a subtree
+(`subscribe_up()`) and bridging aren't offered as module functions: they target
+a specific scope, so the code that owns it calls them on the `Scope` object.
+That code also makes the scope current for a block, with `scopes.enter()`:
+
+```python
+with scopes.enter(scopes.Scope(parent=scopes.current_scope())) as s:
+  ...  # `s`, a new child of the previous current scope, is current here.
+```
+
+The current scope is held in a `contextvars` context variable, so it reaches
+most code without extra work:
+
+*   **Synchronous code** sees the scope of the innermost enclosing block.
+*   **`asyncio`:** a task inherits the current scope of the code that creates
+    it; entering or leaving scopes afterwards, on either side, doesn't affect
+    the other. A coroutine's body runs in the scope of the task that awaits it.
+*   **Threads:** a new thread starts with no current scope. To run work in a
+    scope on another thread, capture the scope and enter it there:
+
+    ```python
+    s = scopes.current_scope()
+
+    def work():
+      with scopes.enter(s):
+        ...
+
+    pool.submit(work)
+    ```
+
+There is no process-wide default scope. Where no scope is current, e.g. on a
+thread that wasn't given one, `scopes.send_up()` drops the message, so work
+from one session can't leak into another.
+
+### Pitfalls
+
+The rules above hold as long as each `with` block runs to its end without
+control leaving it in the middle. Generators make it easy to break that by
+accident. Keep scopes around plain calls and whole `await`s, and you won't need
+the rest of this section.
+
+The body of a generator or async generator runs in the scope of whoever resumes
+it, not the scope it was created in. Avoid `yield` inside a
+`with scopes.enter()` block, except in a `@contextlib.contextmanager` function,
+which `with` resumes in step. While the generator is suspended, its scope is
+current in the code that resumed it; and if that code stops iterating early,
+the block exits later, out of order or in another context. To give each item
+its own scope, yield after the block:
+
+```python
+def results(items):
+  for item in items:
+    with scopes.enter(scopes.Scope(parent=scopes.current_scope())):
+      result = process(item)
+    yield result
+```
+
+A generator that must yield inside a block should be closed in the context that
+iterates it, with `contextlib.closing()` or `contextlib.aclosing()`.
+
+When it happens anyway, the library limits the damage and logs a warning
+identifying the scope by its id:
+
+*   An exit out of order removes only its own scope; scopes entered after it
+    stay current.
+*   An exit in a different context from its entry, e.g. a generator closed from
+    another task, changes neither context. The entering context still sees the
+    scope as current.
+
 ## Delivery rules
 
 *   Delivery is synchronous, on the sender's thread.
