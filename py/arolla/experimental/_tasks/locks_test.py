@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from concurrent import futures
 import inspect
 import threading
 import time
@@ -151,6 +152,132 @@ class LockTest(absltest.TestCase):
         inspect.signature(lock.__exit__),
         inspect.signature(lambda *exc_details: None),
     )
+
+
+class SemaphoreTest(absltest.TestCase):
+
+  def test_basic_acquire_release_and_context_manager(self):
+    sem = locks.Semaphore(2)
+    self.assertFalse(hasattr(sem, '__dict__'))
+    self.assertTrue(sem.acquire())
+    with sem:
+      self.assertFalse(sem.acquire(blocking=False))
+    self.assertTrue(sem.acquire(blocking=False))
+    sem.release(2)
+    self.assertTrue(sem.acquire(blocking=False))
+    self.assertTrue(sem.acquire(blocking=False))
+    self.assertFalse(sem.acquire(blocking=False))
+
+  def test_initial_zero_and_validation(self):
+    sem = locks.Semaphore(0)
+    self.assertFalse(sem.acquire(blocking=False))
+    sem.release()
+    self.assertTrue(sem.acquire(blocking=False))
+
+    with self.assertRaisesWithLiteralMatch(
+        ValueError, 'semaphore initial value must be >= 0'
+    ):
+      locks.Semaphore(-1)
+    with self.assertRaisesWithLiteralMatch(
+        ValueError, "can't specify timeout for non-blocking acquire"
+    ):
+      sem.acquire(blocking=False, timeout=1.0)
+    with self.assertRaisesWithLiteralMatch(ValueError, 'n must be one or more'):
+      sem.release(0)
+
+  def test_timeout(self):
+    sem = locks.Semaphore(0)
+    self.assertFalse(sem.acquire(timeout=0))
+    self.assertFalse(sem.acquire(timeout=-1.0))
+    t0 = time.monotonic()
+    self.assertFalse(sem.acquire(timeout=0.05))
+    self.assertGreaterEqual(time.monotonic() - t0, 0.04)
+
+  def test_concurrency_cap(self):
+    cap = 3
+    sem = locks.Semaphore(cap)
+    first_wave = threading.Barrier(cap, timeout=5.0)
+    lock = threading.Lock()
+    active = 0
+    peak_active = 0
+
+    def worker(idx: int) -> None:
+      nonlocal active, peak_active
+      with sem:
+        with lock:
+          active += 1
+          peak_active = max(peak_active, active)
+        if idx < cap:
+          # First `cap` workers only proceed if all `cap` run concurrently.
+          first_wave.wait()
+        with lock:
+          active -= 1
+
+    with futures.ThreadPoolExecutor(max_workers=15) as pool:
+      for f in [pool.submit(worker, i) for i in range(15)]:
+        f.result(timeout=5.0)
+    self.assertEqual(peak_active, cap)
+
+  @arolla.abc.add_default_cancellation_context
+  def test_acquire_if_cancelled(self):
+    sem = locks.Semaphore(1)
+    cancellation_context = arolla.abc.current_cancellation_context()
+    self.assertIsNotNone(cancellation_context)
+    cancellation_context.cancel('Boom!')
+    with self.assertRaisesWithLiteralMatch(ValueError, '[CANCELLED] Boom!'):
+      sem.acquire(blocking=False)
+    with self.assertRaisesWithLiteralMatch(ValueError, '[CANCELLED] Boom!'):
+      sem.acquire(blocking=True)
+    with self.assertRaisesWithLiteralMatch(ValueError, '[CANCELLED] Boom!'):
+      sem.acquire(timeout=0)
+    # Permit was never consumed.
+    self.assertTrue(
+        arolla.abc.run_in_cancellation_context(
+            None, sem.acquire, blocking=False
+        )
+    )
+
+  def test_cancelled_while_waiting_wakes_immediately_and_preserves_sibling(
+      self,
+  ):
+    sem = locks.Semaphore(0)
+    ctx = arolla.abc.CancellationContext()
+    with futures.ThreadPoolExecutor(max_workers=2) as pool:
+      cancelled = pool.submit(
+          arolla.abc.run_in_cancellation_context,
+          ctx,
+          sem.acquire,
+          timeout=3600.0,
+      )
+      sibling = pool.submit(sem.acquire)
+      time.sleep(0.05)
+      ctx.cancel('Boom!')
+      # Cancelled waiter must wake up without needing a release().
+      with self.assertRaisesWithLiteralMatch(ValueError, '[CANCELLED] Boom!'):
+        cancelled.result(timeout=5.0)
+      self.assertFalse(sibling.done())
+      sem.release()
+      self.assertTrue(sibling.result(timeout=5.0))
+
+  @arolla.abc.add_default_cancellation_context
+  def test_release_after_cancellation(self):
+    sem = locks.Semaphore(1)
+    with sem:
+      cancellation_context = arolla.abc.current_cancellation_context()
+      self.assertIsNotNone(cancellation_context)
+      cancellation_context.cancel('Boom!')
+    self.assertTrue(
+        arolla.abc.run_in_cancellation_context(
+            None, sem.acquire, blocking=False
+        )
+    )
+
+  def test_context_manager_exception_propagation(self):
+    sem = locks.Semaphore(1)
+    with self.assertRaisesRegex(RuntimeError, 'Boom!'):
+      with sem:
+        raise RuntimeError('Boom!')
+    self.assertTrue(sem.acquire(blocking=False))
 
 
 if __name__ == '__main__':

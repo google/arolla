@@ -97,6 +97,7 @@ py_library(
     deps = [
         ":clib",
         "//py:python_path",
+        "//py/arolla",
     ],
 )
 

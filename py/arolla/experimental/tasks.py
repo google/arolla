@@ -23,6 +23,7 @@ from arolla.experimental._tasks import submit as _submit
 # go/keep-sorted start
 InterruptionScope = _interrupt.InterruptionScope
 Lock = _locks.Lock
+Semaphore = _locks.Semaphore
 TaskFuture = _submit.TaskFuture
 schedule_callback_after = _event_loop.schedule_callback_after
 sleep = _sleep.sleep
