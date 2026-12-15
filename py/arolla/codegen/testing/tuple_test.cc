@@ -37,7 +37,9 @@
 namespace arolla {
 namespace {
 
+using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
+using ::testing::Not;
 
 TEST(CodegenScalarTest, ReduceTupleDivision) {
   FrameLayout::Builder layout_builder;
@@ -155,6 +157,19 @@ TEST(CodegenScalarTest, MakeFlatTuple) {
             3);
   EXPECT_EQ(alloc.frame().Get(out_typed_slot.SubSlot(2).UnsafeToSlot<Bytes>()),
             Bytes("5"));
+
+  // Second evaluation verifies cached TupleQType reuse.
+  alloc.frame().Set(x_slot, 4.);
+  alloc.frame().Set(y_slot, 6);
+  alloc.frame().Set(z_slot, "7");
+  ASSERT_OK(executable->Execute(alloc.frame()));
+  EXPECT_EQ(alloc.frame().Get(out_typed_slot.SubSlot(0).UnsafeToSlot<float>()),
+            4.);
+  EXPECT_EQ(alloc.frame().Get(
+                out_typed_slot.SubSlot(1).UnsafeToSlot<OptionalValue<int>>()),
+            6);
+  EXPECT_EQ(alloc.frame().Get(out_typed_slot.SubSlot(2).UnsafeToSlot<Bytes>()),
+            Bytes("7"));
 }
 
 TEST(CodegenScalarTest, MakeNestedTuple) {
@@ -198,6 +213,39 @@ TEST(CodegenScalarTest, MakeNestedTuple) {
       value = value.GetField(2);
     }
   }
+}
+
+TEST(CodegenScalarTest, MakeStatusOrTuple) {
+  FrameLayout::Builder layout_builder;
+  auto x_slot = layout_builder.AddSlot<float>();
+  auto y_slot = layout_builder.AddSlot<float>();
+  QTypePtr tuple_qtype = MakeTupleQType({GetQType<float>(), GetQType<float>()});
+  auto out_slot = layout_builder.AddSubFrame(tuple_qtype->type_layout());
+  auto out_typed_slot =
+      TypedSlot::UnsafeFromOffset(tuple_qtype, out_slot.byte_offset());
+  ASSERT_OK_AND_ASSIGN(std::unique_ptr<BoundExpr> executable,
+                       ::test_namespace::GetCompiledStatusOrTuple().Bind(
+                           &layout_builder,
+                           {
+                               {"x", TypedSlot::FromSlot(x_slot)},
+                               {"y", TypedSlot::FromSlot(y_slot)},
+                           },
+                           out_typed_slot));
+
+  FrameLayout memory_layout = std::move(layout_builder).Build();
+  MemoryAllocation alloc(&memory_layout);
+  ASSERT_OK(executable->InitializeLiterals(alloc.frame()));
+
+  alloc.frame().Set(x_slot, 7.f);
+  alloc.frame().Set(y_slot, 2.f);
+  ASSERT_OK(executable->Execute(alloc.frame()));
+  EXPECT_EQ(alloc.frame().Get(out_typed_slot.SubSlot(0).UnsafeToSlot<float>()),
+            7.f);
+  EXPECT_EQ(alloc.frame().Get(out_typed_slot.SubSlot(1).UnsafeToSlot<float>()),
+            3.f);
+
+  alloc.frame().Set(y_slot, 0.f);
+  EXPECT_THAT(executable->Execute(alloc.frame()), Not(IsOk()));
 }
 
 }  // namespace

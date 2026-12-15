@@ -16,8 +16,10 @@
 
 #include <cstddef>
 #include <memory>
+#include <utility>
 #include <vector>
 
+#include "absl/log/check.h"
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
 #include "arolla/memory/frame.h"
@@ -26,6 +28,8 @@
 #include "arolla/qexpr/operators.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/tuple_qtype.h"
+#include "arolla/qtype/typed_ref.h"
+#include "arolla/qtype/typed_value.h"
 
 namespace arolla {
 namespace {
@@ -51,6 +55,17 @@ class MakeTupleOperator : public QExprOperator {
 };
 
 }  // namespace
+
+void MakeTupleOperatorFamily::AddFieldOrDie(CompoundValueBuilder& builder,
+                                            TypedRef field) {
+  CHECK_OK(builder.AddField(field));
+}
+
+TypedValue MakeTupleOperatorFamily::BuildOrDie(CompoundValueBuilder&& builder) {
+  absl::StatusOr<TypedValue> result = std::move(builder).Build();
+  CHECK_OK(result.status());
+  return *std::move(result);
+}
 
 absl::StatusOr<OperatorPtr> MakeTupleOperatorFamily::DoGetOperator(
     absl::Span<const QTypePtr> input_types, QTypePtr output_type) const {

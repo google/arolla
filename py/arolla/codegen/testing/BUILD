@@ -101,6 +101,11 @@ compiled_exprs(
             args = [],
             deps = [":tuple"],
         ),
+        "::test_namespace::GetCompiledStatusOrTuple": call_python_function(
+            "arolla.codegen.testing.tuple.make_status_or_tuple",
+            args = [],
+            deps = [":tuple"],
+        ),
     },
     shard_count = 3,
     deps = [

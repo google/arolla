@@ -64,3 +64,9 @@ def make_nested_tuple():
         res,
     )
   return res
+
+
+def make_status_or_tuple():
+  """Test case for core.make_tuple with an inlinable StatusOr argument."""
+  x, y = floats(L.x, L.y)
+  return M.core.make_tuple(x, M.math.floordiv(x, y))
