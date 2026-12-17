@@ -820,15 +820,12 @@ class Codegen {
                                        : RValueKind::kFunctionCall;
         bool uses_incremental_builder =
             op_class_details->uses_incremental_builder &&
-            !dependency_args.empty() && type_name != "auto";
+            !dependency_args.empty() && type_name != "auto" &&
+            (!op_class_details->incremental_builder_pass_output_qtype ||
+             CppQTypeConstruction(qtype).ok());
         bool incremental_builder_pass_output_qtype =
             uses_incremental_builder &&
             op_class_details->incremental_builder_pass_output_qtype;
-        if (incremental_builder_pass_output_qtype &&
-            !CppQTypeConstruction(qtype).ok()) {
-          uses_incremental_builder = false;
-          incremental_builder_pass_output_qtype = false;
-        }
         out_data->assignments.push_back(Assignment{
             LValue{.type_name = type_name,
                    .is_entire_expr_status_or = is_entire_expr_status_or,

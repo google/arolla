@@ -251,11 +251,10 @@ absl::StatusOr<std::string> CppTupleLiteralRepr(TypedRef value) {
   return res.str();
 }
 
-absl::StatusOr<std::string> CppQTypeGetter(QTypePtr absl_nonnull qtype);
-
-absl::StatusOr<std::string> CppTupleQTypeGetter(QTypePtr absl_nonnull qtype) {
+absl::StatusOr<std::string> CppQTypeGetter(QTypePtr absl_nonnull qtype) {
   if (!IsTupleQType(qtype)) {
-    return absl::InternalError("expected tuple QType");
+    ASSIGN_OR_RETURN(std::string type_name, CppTypeName(qtype));
+    return absl::StrFormat("&::arolla::GetQType<%s>", type_name);
   }
   if (qtype->type_fields().empty()) {
     return "[]() { return ::arolla::MakeTupleQType({}); }";
@@ -269,14 +268,6 @@ absl::StatusOr<std::string> CppTupleQTypeGetter(QTypePtr absl_nonnull qtype) {
   }
   res << "}; return ::arolla::MakeTupleQTypeFromGetters(kQTypes); })";
   return res.str();
-}
-
-absl::StatusOr<std::string> CppQTypeGetter(QTypePtr absl_nonnull qtype) {
-  if (IsTupleQType(qtype)) {
-    return CppTupleQTypeGetter(qtype);
-  }
-  ASSIGN_OR_RETURN(std::string type_name, CppTypeName(qtype));
-  return absl::StrFormat("&::arolla::GetQType<%s>", type_name);
 }
 
 }  // namespace
@@ -369,7 +360,7 @@ absl::StatusOr<std::string> CppQTypeConstruction(QTypePtr qtype) {
     if (qtype->type_fields().empty()) {
       return "::arolla::MakeTupleQType({})";
     }
-    ASSIGN_OR_RETURN(std::string getter, CppTupleQTypeGetter(qtype));
+    ASSIGN_OR_RETURN(std::string getter, CppQTypeGetter(qtype));
     return absl::StrCat(getter, "()");
   }
   ASSIGN_OR_RETURN(std::string type_name, CppTypeName(qtype));

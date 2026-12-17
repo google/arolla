@@ -73,7 +73,7 @@ output_qtype_{{ assignment_id }}
 {%-       if assignments[arg_id].is_inlinable and assignments[arg_id].lvalue.is_local_expr_status_or %}
 {
   ASSIGN_OR_RETURN(auto arg_{{ assignment_id }}, ({{ access_value(arg_id, caller_function_id) }}));
-  builder_{{ assignment_id }}.AddArg(arg_{{ assignment_id }});
+  builder_{{ assignment_id }}.AddArg(std::move(arg_{{ assignment_id }}));
 }
 {%-       else %}
 builder_{{ assignment_id }}.AddArg({{ access_value(arg_id, caller_function_id) }});
