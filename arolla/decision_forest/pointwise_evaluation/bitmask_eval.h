@@ -22,6 +22,7 @@
 
 #include "absl/container/fixed_array.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/types/span.h"
 #include "arolla/memory/frame.h"
 #include "arolla/memory/optional_value.h"
 
@@ -40,6 +41,9 @@ class BitmaskEval {
   // to corresponding slots in output_ctx.
   virtual void IncrementalEval(ConstFramePtr input_ctx,
                                FramePtr output_ctx) const = 0;
+
+  // Same as calling IncrementalEval(ctx, ctx) on each distinct frame.
+  virtual void IncrementalEvalBatch(absl::Span<const FramePtr> ctxs) const = 0;
 };
 
 template <typename TreeMask>
@@ -51,6 +55,7 @@ class BitmaskEvalImpl : public BitmaskEval {
   // to corresponding slots in output_ctx.
   void IncrementalEval(ConstFramePtr input_ctx,
                        FramePtr output_ctx) const final;
+  void IncrementalEvalBatch(absl::Span<const FramePtr> ctxs) const final;
 
  private:
   BitmaskEvalImpl() = default;

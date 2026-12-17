@@ -249,7 +249,8 @@ absl::Status BatchedForestEvaluator::EvalBatch(
       frame_iterator.ForEachFrame([&eval](FramePtr f) { eval.Eval(f, f); },
                                   **threading_, thread_count);
     } else {
-      frame_iterator.ForEachFrame([&eval](FramePtr f) { eval.Eval(f, f); });
+      frame_iterator.ForEachFrameBatch(
+          [&eval](absl::Span<const FramePtr> ctxs) { eval.EvalBatch(ctxs); });
     }
     return frame_iterator.StoreOutput(frame);
   };

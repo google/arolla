@@ -99,12 +99,19 @@ class FrameIterator {
   // Applies `fn` to each of the frames.
   template <typename Fn>
   void ForEachFrame(Fn&& fn) {
+    ForEachFrameBatch([&](absl::Span<const FramePtr> frames) {
+      for (FramePtr frame : frames) fn(frame);
+    });
+  }
+
+  // Same as ForEachFrame(fn), but passes each preloaded batch of frames at
+  // once (distinct frames when scalar_layout->AllocSize() > 0).
+  template <typename Fn>
+  void ForEachFrameBatch(Fn&& fn) {
     for (int64_t offset = 0; offset < row_count_; offset += frames_.size()) {
       int64_t count = std::min<int64_t>(frames_.size(), row_count_ - offset);
       PreloadFrames(count);
-      for (int64_t i = 0; i < count; ++i) {
-        fn(frames_[i]);
-      }
+      fn(absl::MakeConstSpan(frames_.data(), count));
       SaveOutputsOfProcessedFrames(count);
     }
   }

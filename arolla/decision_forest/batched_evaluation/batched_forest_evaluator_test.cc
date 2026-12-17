@@ -14,10 +14,13 @@
 //
 #include "arolla/decision_forest/batched_evaluation/batched_forest_evaluator.h"
 
+#include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -37,6 +40,9 @@
 #include "arolla/dense_array/qtype/types.h"
 #include "arolla/memory/frame.h"
 #include "arolla/memory/memory_allocation.h"
+#include "arolla/memory/optional_value.h"
+#include "arolla/qtype/optional_qtype.h"
+#include "arolla/qtype/qtype.h"
 #include "arolla/qtype/typed_slot.h"
 #include "arolla/util/threading.h"
 
@@ -258,6 +264,156 @@ TEST(BatchedForestEvaluator, SplitCountPerEvaluator) {
       EXPECT_FLOAT_EQ(dense_array2[i].value, value);
     }
   }
+}
+
+TEST(BatchedForestEvaluator, EvalBatchBitExactParity) {
+  constexpr int kNumFeatures = 4;
+  constexpr float kInf = std::numeric_limits<float>::infinity();
+  constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+  const OptionalValue<float> miss_lo(/*present=*/false, -1e30f);
+  const OptionalValue<float> miss_hi(/*present=*/false, 1e30f);
+  const std::vector<OptionalValue<float>> edge_vals = {
+      kNan, miss_lo, -0.0f, +0.0f, -kInf, kInf, 0.0f, 0.5f,
+      // All-equal tile (8 rows):
+      0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f,
+      // All-missing / NaN tile (8 rows):
+      miss_lo, kNan, miss_hi, kNan, miss_lo, kNan, miss_hi, kNan,
+      // Single-valid-lane tile (lane 3) + 1-outlier tile:
+      miss_lo, miss_hi, miss_lo, 0.75f, miss_hi, miss_lo, miss_hi, miss_lo,
+      -1e9f, 10.0f, 10.0f, 10.0f, 10.0f, 10.0f, 10.0f, 10.0f};
+  std::seed_seq seed{20261208};
+  absl::BitGen rnd(seed);
+
+  auto verify_forest = [&](const DecisionForest& forest,
+                           const std::vector<TreeFilter>& groups,
+                           const std::vector<int>& batch_sizes) {
+    ASSERT_OK_AND_ASSIGN(auto eval,
+                         BatchedForestEvaluator::Compile(forest, groups));
+    FrameLayout::Builder bldr;
+    std::vector<FrameLayout::Slot<DenseArray<float>>> in_slots;
+    std::vector<FrameLayout::Slot<DenseArray<float>>> out_slots;
+    std::vector<TypedSlot> in_typed;
+    std::vector<TypedSlot> out_typed;
+    for (int c = 0; c < kNumFeatures; ++c) {
+      in_slots.push_back(bldr.AddSlot<DenseArray<float>>());
+      in_typed.push_back(TypedSlot::FromSlot(in_slots.back()));
+    }
+    for (size_t g = 0; g < groups.size(); ++g) {
+      out_slots.push_back(bldr.AddSlot<DenseArray<float>>());
+      out_typed.push_back(TypedSlot::FromSlot(out_slots.back()));
+    }
+    FrameLayout layout = std::move(bldr).Build();
+    MemoryAllocation batch_alloc(&layout);
+    MemoryAllocation single_alloc(&layout);
+
+    for (int n : batch_sizes) {
+      SCOPED_TRACE(testing::Message() << "n=" << n);
+      std::vector<std::vector<OptionalValue<float>>> cols(
+          kNumFeatures, std::vector<OptionalValue<float>>(n));
+      for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < kNumFeatures; ++c) {
+          if (r < static_cast<int>(edge_vals.size()) && c < 2) {
+            cols[c][r] = edge_vals[r];
+          } else if (absl::Bernoulli(rnd, 0.2)) {
+            cols[c][r] = miss_lo;
+          } else {
+            cols[c][r] = absl::Uniform<float>(rnd, -2.0f, 2.0f);
+          }
+        }
+      }
+      for (int c = 0; c < kNumFeatures; ++c) {
+        batch_alloc.frame().Set(in_slots[c], CreateDenseArray<float>(cols[c]));
+      }
+      ASSERT_OK(eval->EvalBatch(in_typed, out_typed, batch_alloc.frame(),
+                                nullptr, n));
+      for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < kNumFeatures; ++c) {
+          single_alloc.frame().Set(in_slots[c],
+                                   CreateDenseArray<float>({cols[c][r]}));
+        }
+        ASSERT_OK(eval->EvalBatch(in_typed, out_typed, single_alloc.frame(),
+                                  nullptr, 1));
+        for (size_t g = 0; g < groups.size(); ++g) {
+          const auto got = batch_alloc.frame().Get(out_slots[g])[r];
+          const auto want = single_alloc.frame().Get(out_slots[g])[0];
+          ASSERT_EQ(got.present, want.present) << "r=" << r << " g=" << g;
+          if (want.present) {
+            EXPECT_EQ(std::bit_cast<uint32_t>(got.value),
+                      std::bit_cast<uint32_t>(want.value))
+                << "r=" << r << " g=" << g;
+          }
+        }
+      }
+    }
+  };
+
+  // Submodel 0: odd regular + odd oblivious; 1: even + even; 2: empty + empty.
+  const std::vector<TreeFilter> groups{
+      {.submodels = {0}}, {.submodels = {1}}, {.submodels = {2}}};
+  std::vector<QTypePtr> float_types(kNumFeatures, GetOptionalQType<float>());
+  for (int num_splits : {31, 63}) {
+    std::vector<DecisionTree> trees;
+    for (int t = 0; t < 5; ++t) {
+      DecisionTree tree = CreateRandomFloatTree(
+          &rnd, kNumFeatures, /*interactions=*/true, num_splits,
+          /*range_split_prob=*/0.0, /*equality_split_prob=*/0.0);
+      tree.tag = {.submodel_id = t % 2};
+      // Non-associative magnitudes (> 2^53) verify exact 2-way double order.
+      const float mag = t % 3 == 0 ? 1e16f : (t % 3 == 1 ? -1e16f : 1.0f);
+      for (size_t a = 0; a < tree.adjustments.size(); ++a) {
+        tree.adjustments[a] = (a % 2 == 0 ? mag : -mag) + 0.125f * a;
+      }
+      trees.push_back(std::move(tree));
+    }
+    for (int submodel : {0, 1, 1}) {
+      DecisionTree obl =
+          CreateRandomObliviousTree(&rnd, /*depth=*/4, &float_types);
+      obl.tag = {.submodel_id = submodel};
+      trees.push_back(std::move(obl));
+    }
+    ASSERT_OK_AND_ASSIGN(auto forest,
+                         DecisionForest::FromTrees(std::move(trees)));
+    SCOPED_TRACE(testing::Message() << "splits=" << num_splits);
+    verify_forest(*forest, groups, {0, 3, 4, 11, 40, 69});
+  }
+
+  // Mixed splits (eq + range) must stay bit-exact via scalar fallback.
+  std::vector<DecisionTree> mixed_trees;
+  for (int t = 0; t < 4; ++t) {
+    mixed_trees.push_back(CreateRandomFloatTree(
+        &rnd, kNumFeatures, /*interactions=*/true, /*num_splits=*/15,
+        /*range_split_prob=*/0.25, /*equality_split_prob=*/0.25));
+  }
+  ASSERT_OK_AND_ASSIGN(auto mixed_forest,
+                       DecisionForest::FromTrees(std::move(mixed_trees)));
+  {
+    SCOPED_TRACE("mixed_splits");
+    verify_forest(*mixed_forest, {TreeFilter()}, {17});
+  }
+
+  // Combined regular (>64 leaves), bitmask, and single-input predictors.
+  std::vector<DecisionTree> combined_trees;
+  for (int submodel : {0, 1}) {
+    DecisionTree regular_tree = CreateRandomFloatTree(
+        &rnd, kNumFeatures, /*interactions=*/true, /*num_splits=*/65,
+        /*range_split_prob=*/0.0, /*equality_split_prob=*/0.0);
+    regular_tree.tag = {.submodel_id = submodel};
+    combined_trees.push_back(std::move(regular_tree));
+    DecisionTree bitmask_tree = CreateRandomFloatTree(
+        &rnd, kNumFeatures, /*interactions=*/true, /*num_splits=*/63,
+        /*range_split_prob=*/0.0, /*equality_split_prob=*/0.0);
+    bitmask_tree.tag = {.submodel_id = submodel};
+    combined_trees.push_back(std::move(bitmask_tree));
+    DecisionTree single_input_tree = CreateRandomFloatTree(
+        &rnd, kNumFeatures, /*interactions=*/false, /*num_splits=*/7,
+        /*range_split_prob=*/0.0, /*equality_split_prob=*/0.0);
+    single_input_tree.tag = {.submodel_id = submodel};
+    combined_trees.push_back(std::move(single_input_tree));
+  }
+  ASSERT_OK_AND_ASSIGN(auto combined_forest,
+                       DecisionForest::FromTrees(std::move(combined_trees)));
+  SCOPED_TRACE("combined_predictors");
+  verify_forest(*combined_forest, groups, {3, 4, 11});
 }
 
 }  // namespace

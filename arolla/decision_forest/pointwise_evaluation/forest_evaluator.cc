@@ -266,4 +266,20 @@ void ForestEvaluator::Eval(const ConstFramePtr input_ctx,
   single_input_predictor_.IncrementalEval(input_ctx, output_ctx);
 }
 
+void ForestEvaluator::EvalBatch(absl::Span<const FramePtr> ctxs) const {
+  if (!bitmask_predictor_ || ctxs.size() <= 1) {
+    for (FramePtr ctx : ctxs) Eval(ctx, ctx);
+    return;
+  }
+  for (FramePtr ctx : ctxs) {
+    for (size_t i = 0; i < output_slots_.size(); ++i) {
+      *ctx.GetMutable(output_slots_[i]) = regular_predictors_[i].Predict(ctx);
+    }
+  }
+  bitmask_predictor_->IncrementalEvalBatch(ctxs);
+  for (FramePtr ctx : ctxs) {
+    single_input_predictor_.IncrementalEval(ctx, ctx);
+  }
+}
+
 }  // namespace arolla

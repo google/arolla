@@ -65,6 +65,9 @@ class ForestEvaluator {
   // Evaluates the whole forest.
   void Eval(ConstFramePtr input_ctx, FramePtr output_ctx) const;
 
+  // Evaluates the whole forest on a batch of distinct frames in place.
+  void EvalBatch(absl::Span<const FramePtr> ctxs) const;
+
  private:
   template <class T>
   using Predictor = BoostedPredictor<float, T, std::plus<double>, int>;
