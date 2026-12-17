@@ -14,6 +14,7 @@
 
 """Utility functions for code generation of operator."""
 
+from collections.abc import Sequence
 import os
 import re
 
@@ -154,6 +155,31 @@ def has_inlinable_status_arg(assignment_id: int, assignments) -> bool:
     ):
       return True
   return False
+
+
+def needs_attributes_header(
+    operator_datas: Sequence[clib.OperatorCodegenData],
+) -> bool:
+  """Returns True iff any operator emits ABSL_ATTRIBUTE_ALWAYS_INLINE."""
+  return any(
+      bool(operator_data.lambdas)
+      or any(
+          a.rvalue.kind == clib.RValueKind.NO_OP_FIRST
+          for a in operator_data.assignments
+      )
+      for operator_data in operator_datas
+  )
+
+
+def needs_status_header(
+    operator_datas: Sequence[clib.OperatorCodegenData],
+) -> bool:
+  """Returns True iff any operator emits absl::Status directly."""
+  return any(
+      operator_data.assignments[operator_data.output_id].lvalue.type_name
+      == '::arolla::TypedValue'
+      for operator_data in operator_datas
+  )
 
 
 def gen_model_input_output_info(

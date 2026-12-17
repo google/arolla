@@ -64,22 +64,35 @@ def main(argv: list[str]) -> None:
   header_guard = cpp.generate_header_guard(FLAGS.build_target)
   # we need a unique name, reusing header guard
   operator_name = header_guard
-  headers = sorted(
-      set.union(*(operator_data.headers for operator_data in operator_datas))
-  )
-
   shard_count = FLAGS.shard_count
   for shard_index in range(shard_count):
     cc_file_name = cc_main_file_name
     if shard_index > 0:
       cc_file_name = cc_file_name[:-3] + f'_{shard_index}.cc'
 
+    shard_operator_datas = [
+        operator_data
+        for operator_id, operator_data in enumerate(operator_datas)
+        if operator_id % shard_count == shard_index
+    ]
+    shard_headers = sorted(
+        set().union(
+            *(operator_data.headers for operator_data in shard_operator_datas)
+        )
+    )
+
     with open(cc_file_name, 'w', encoding='utf-8') as f:
       f.write(
           cc_template.render(
               build_target=FLAGS.build_target,
               operator_name=operator_name,
-              headers=headers,
+              headers=shard_headers,
+              needs_attributes_header=compiled_expr_lib.needs_attributes_header(
+                  shard_operator_datas
+              ),
+              needs_status_header=compiled_expr_lib.needs_status_header(
+                  shard_operator_datas
+              ),
               operator_datas=zip(cpp_function_names, operator_datas),
               shard_index=shard_index,
               shard_count=shard_count,

@@ -54,6 +54,35 @@ class CompiledExprLibTest(parameterized.TestCase):
         add_data.assignments[add_data.output_id].rvalue.uses_incremental_builder
     )
 
+  def test_needs_attributes_header(self):
+    add_expr = M.annotation.qtype(L.a, arolla.INT32) + M.annotation.qtype(
+        L.b, arolla.INT32
+    )
+    add_data = clib.generate_operator_code(add_expr, True)
+    self.assertFalse(compiled_expr_lib.needs_attributes_header([add_data]))
+
+    export_expr = M.annotation.export_value(
+        M.annotation.qtype(L.a, arolla.INT32),
+        'x',
+        M.annotation.qtype(L.b, arolla.INT32),
+    )
+    export_data = clib.generate_operator_code(export_expr, True)
+    self.assertTrue(compiled_expr_lib.needs_attributes_header([export_data]))
+
+  def test_needs_status_header(self):
+    add_expr = M.annotation.qtype(L.a, arolla.INT32) + M.annotation.qtype(
+        L.b, arolla.INT32
+    )
+    add_data = clib.generate_operator_code(add_expr, True)
+    self.assertFalse(compiled_expr_lib.needs_status_header([add_data]))
+
+    tuple_expr = M.core.make_tuple(
+        M.annotation.qtype(L.a, arolla.INT32),
+        M.annotation.qtype(L.b, arolla.INT32),
+    )
+    tuple_data = clib.generate_operator_code(tuple_expr, True)
+    self.assertTrue(compiled_expr_lib.needs_status_header([tuple_data]))
+
 
 if __name__ == '__main__':
   absltest.main()

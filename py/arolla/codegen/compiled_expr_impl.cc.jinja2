@@ -218,8 +218,6 @@ class GenEvaluator {  // #assignments={{ assignments | length - literal_ids | le
   explicit GenEvaluator(EvaluationContext* ctx, const IoImpl& io)
       : ctx_(ctx), io_(io) {}
 
-  // clang-format off
-
 {%- for function_def in operator_data.functions -%}
 {%-   set caller_function_id = loop.index0 -%}
 {%-   set final_lvalue = assignments[function_def.output_id].lvalue -%}
@@ -242,8 +240,6 @@ return {{ rvalue(function_def.output_id, caller_function_id) }};
   auto Eval() const {
     return {{ access_value(operator_data.output_id, -1) }};
   }
-
-  // clang-format on
 
  private:
   [[maybe_unused]] EvaluationContext* ctx_;
