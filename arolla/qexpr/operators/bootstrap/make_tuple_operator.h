@@ -18,13 +18,14 @@
 #include <type_traits>
 #include <utility>
 
+#include "absl/base/attributes.h"
 #include "absl/base/nullability.h"
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
 #include "arolla/qexpr/operators.h"
 #include "arolla/qtype/qtype.h"
 #include "arolla/qtype/tuple_qtype.h"
-#include "arolla/qtype/typed_ref.h"
 #include "arolla/qtype/typed_value.h"
 
 namespace arolla {
@@ -43,13 +44,10 @@ class MakeTupleOperatorFamily : public OperatorFamily {
         : builder_(tuple_qtype) {}
 
     template <typename T>
-    void AddArg(const T& arg) {
-      if constexpr (std::is_same_v<T, TypedRef>) {
-        AddFieldOrDie(builder_, arg);
-      } else if constexpr (std::is_same_v<T, TypedValue>) {
-        AddFieldOrDie(builder_, arg.AsRef());
-      } else {
-        AddFieldOrDie(builder_, TypedRef::FromValue(arg));
+    void AddArg(T&& arg) {
+      if (absl::Status status = builder_.AddField(std::forward<T>(arg));
+          !status.ok()) [[unlikely]] {
+        DieWithStatus(status);
       }
     }
 
@@ -74,7 +72,8 @@ class MakeTupleOperatorFamily : public OperatorFamily {
   }
 
  private:
-  static void AddFieldOrDie(CompoundValueBuilder& builder, TypedRef field);
+  [[noreturn]] ABSL_ATTRIBUTE_COLD static void DieWithStatus(
+      const absl::Status& status);
   static TypedValue BuildOrDie(CompoundValueBuilder&& builder);
 
   absl::StatusOr<OperatorPtr> DoGetOperator(
