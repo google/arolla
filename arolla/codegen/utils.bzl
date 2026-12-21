@@ -54,6 +54,31 @@ def bash_escape_wo_make_vars(s):
         "$@",
     ).replace("$$<", "$<")
 
+def _canonical_label(label):
+    """Canonicalizes a label string or Label relative to the calling package."""
+    if type(label) == "Label":
+        return str(label)
+    return str(native.package_relative_label(label))
+
+def _canonical_labels(items):
+    """Returns sorted unique canonical label strings from a list, tuple, or depset."""
+    if type(items) == "depset":
+        items = items.to_list()
+    return sorted({_canonical_label(x): None for x in items}.keys())
+
+def _hex8(value):
+    s = "%x" % (value & 0xffffffff)
+    return "0" * (8 - len(s)) + s
+
+def _dedup_script_name(script, deps, data, visibility, testonly, tags):
+    """Returns a deterministic package-local name keyed by all py_binary inputs."""
+    script_lbl = script if type(script) == "Label" else native.package_relative_label(script)
+    vis = None if visibility == None else _canonical_labels(visibility)
+    key = json.encode([str(script_lbl), deps, data, testonly, tags, vis])
+    digest = "%s_%s" % (_hex8(hash(key)), _hex8(hash("".join(reversed(key.elems())))))
+    stem = script_lbl.name[:-3] if script_lbl.name.endswith(".py") else script_lbl.name
+    return "_%s_%s" % (stem.replace("/", "_"), digest)
+
 def make_build_script(
         name,
         script,
@@ -63,66 +88,54 @@ def make_build_script(
         testonly = 0,
         local = False,
         tags = []):
-    """Simply makes a copy and rename the given script.
+    """Creates (or reuses within the package) a py_binary for a build script.
 
     When a tool needs access to a given library, we can usually list that
     dependency in the build file. However, if the tool has run-time dependencies,
     such as when using reflection, we need a way to make those dependencies
     available to the tool at build time.
 
-    To achieve this, this rule copies the tool .py source file and create a
-    dynamic py_binary with the dependencies that will be required at run-time.
-
-    For example, protopath uses reflection to list fields inside a protocol
-    buffer. The protopath tool itself doesn't have any proto dependencies, but at
-    runtime, it will, depending on the protopath definition. We can use this rule
-    to dynamically generate a new tool, based on protopath, but with the added
-    dependency on the protocol buffer libraries that will be needed during
-    execution.
+    To achieve this, this macro creates a py_binary running `script` with the
+    required runtime dependencies, reusing an identical binary already defined
+    in the same package when possible.
 
     Args:
-      name: A name for the final binary. This name will be modified, and the new
-          name returned.
+      name: Unused; kept for API compatibility.
       script: the python binary script (the main)
       deps: dependencies for that script.
       data: data files required for that script.
       visibility: visibility for this script.
       testonly: used for generating test scripts.
-      local: forwarded to genrule. If True "local" is also added to `tags`.
-      tags: forwarded to genrule and generated py_binary.
+      local: if True, "local" is added to `tags`.
+      tags: forwarded to the generated py_binary.
 
     Returns:
-      the new name for the generated py_binary rule.
+      the name of the generated (or reused) py_binary rule.
     """
     if visibility == None:
         kwargs = {}
     else:
         kwargs = {"visibility": visibility}
-    gen_cpp_genrule_name = "_%s_internal_gen_script" % name
-    py_bin_name = "_%s_internal_py_lib" % name
-    tags = list(tags)
-    if local and "local" not in tags:
-        tags.append("local")
+    norm_tags = list(tags)
+    if local and "local" not in norm_tags:
+        norm_tags.append("local")
+    norm_tags = sorted({t: None for t in norm_tags}.keys())
+    norm_testonly = None if testonly == None else bool(testonly)
+    norm_deps = _canonical_labels(deps)
+    norm_data = _canonical_labels(data)
+    py_bin_name = _dedup_script_name(script, norm_deps, norm_data, visibility, norm_testonly, norm_tags)
 
-    native.genrule(
-        name = gen_cpp_genrule_name,
-        testonly = testonly,
-        srcs = [script],
-        outs = ["%s.py" % py_bin_name],
-        cmd = "cp $(SRCS) $@",
-        visibility = ["//visibility:private"],
-        local = local,
-        tags = tags,
-    )
-    py_binary(
-        name = py_bin_name,
-        testonly = testonly,
-        srcs = ["%s.py" % py_bin_name],
-        deps = deps,
-        data = data,
-        tags = tags,
-        **kwargs
-    )
+    if native.existing_rule(py_bin_name) == None:
+        py_binary(
+            name = py_bin_name,
+            testonly = norm_testonly,
+            srcs = [script],
+            main = script,
+            deps = norm_deps,
+            data = norm_data,
+            tags = norm_tags,
+            **kwargs
+        )
 
     return py_bin_name
 
