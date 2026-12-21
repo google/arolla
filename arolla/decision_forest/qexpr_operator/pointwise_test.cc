@@ -20,6 +20,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/status/status_matchers.h"
 #include "arolla/decision_forest/decision_forest.h"
 #include "arolla/decision_forest/qexpr_operator/pointwise_operator.h"

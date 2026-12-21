@@ -197,6 +197,7 @@ cc_test(
         ":qtype_utils",
         "//arolla/memory",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )

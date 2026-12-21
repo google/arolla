@@ -15,6 +15,7 @@
 
 #include "benchmark/benchmark.h"
 #include "gmock/gmock.h"
+#include "arolla/util/status_macros_backport.h"
 #include "arolla/io/proto/proto_input_loader.h"
 #include "arolla/io/proto/testing/benchmark_util.h"
 #include "arolla/proto/testing/test.pb.h"

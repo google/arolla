@@ -25,6 +25,7 @@
 #include "benchmark/benchmark.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "google/protobuf/arena.h"
 
 namespace arolla {

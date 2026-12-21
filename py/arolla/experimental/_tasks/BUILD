@@ -153,11 +153,11 @@ pybind_library(
     hdrs = ["py_lock.h"],
     deps = [
         "//arolla/util",
-        "//arolla/util:status_backport",
         "//py/arolla/py_utils",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/base:nullability",
         "@com_google_absl//absl/log:check",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/synchronization",
     ],
 )

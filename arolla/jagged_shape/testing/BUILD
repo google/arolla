@@ -40,6 +40,7 @@ cc_test(
         ":testing",
         "//arolla/dense_array",
         "//arolla/jagged_shape/dense_array",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )

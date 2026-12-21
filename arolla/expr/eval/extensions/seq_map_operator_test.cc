@@ -21,6 +21,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/status/status_matchers.h"
 #include "arolla/expr/annotation_expr_operators.h"
 #include "arolla/expr/eval/eval.h"

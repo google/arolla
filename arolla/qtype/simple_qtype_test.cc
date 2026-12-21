@@ -21,6 +21,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/base/no_destructor.h"
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_format.h"

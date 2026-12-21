@@ -38,6 +38,7 @@ cc_test(
     srcs = ["repr_test.cc"],
     deps = [
         ":util",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -49,10 +50,10 @@ cc_library(
     deps = [
         "//arolla/memory",
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/algorithm:container",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings:str_format",
         "@com_google_absl//absl/types:span",
@@ -74,6 +75,7 @@ cc_test(
         "//arolla/jagged_shape/dense_array/util",
         "//arolla/jagged_shape/testing",
         "//arolla/memory",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/status:statusor",

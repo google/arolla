@@ -39,6 +39,7 @@ cc_library(
         "//arolla/proto/testing:test_benchmark_extension_cc_proto",
         "//arolla/proto/testing:test_cc_proto",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/types:span",

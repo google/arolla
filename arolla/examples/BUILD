@@ -34,6 +34,7 @@ cc_test(
         "//arolla/qexpr/operators/all",
         "//arolla/util:status_backport",
         "//arolla/util/testing",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_googletest//:gtest_main",
     ],

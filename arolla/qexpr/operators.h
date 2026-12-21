@@ -24,7 +24,7 @@
 #include "absl/base/thread_annotations.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/log/log.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "absl/synchronization/mutex.h"
@@ -258,7 +258,7 @@ int RegisterOperatorFamily(absl::string_view name) {
   if (!status.ok()) {
     // It happens only if the set of operators is configured improperly, so
     // likely will be caught in tests.
-    LOG(FATAL) << status;
+    LOG(DFATAL) << status;
   }
   return 57;
 }

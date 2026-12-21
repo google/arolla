@@ -130,7 +130,7 @@ int RegisterOperatorFamilyMetadataOrDie(QExprOperatorFamilyMetadata metadata) {
   if (!status.ok()) {
     // It happens only if the set of operators is configured improperly, so
     // likely will be caught in tests.
-    LOG(FATAL) << status;
+    LOG(DFATAL) << status;
   }
   return 57;
 }
@@ -142,7 +142,7 @@ int RegisterOperatorMetadataOrDie(QExprOperatorMetadata metadata) {
   if (!status.ok()) {
     // It happens only if the set of operators is configured improperly, so
     // likely will be caught in tests.
-    LOG(FATAL) << status;
+    LOG(DFATAL) << status;
   }
   return 57;
 }

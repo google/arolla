@@ -17,7 +17,7 @@
 
 #include <type_traits>
 
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "arolla/dense_array/dense_array.h"
 #include "arolla/dense_array/edge.h"
 #include "arolla/dense_array/ops/dense_group_ops.h"

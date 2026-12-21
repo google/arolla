@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/base/nullability.h"
 
 namespace arolla::python::py_object_ptr_impl_internal::testing {

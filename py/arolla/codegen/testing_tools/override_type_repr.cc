@@ -16,7 +16,7 @@
 
 #include "absl/log/log.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
 #include "arolla/codegen/expr/types.h"
@@ -37,7 +37,7 @@ int Register() {
         return absl::StrFormat("static_cast<double>(%f)", val);
       });
   if (!status.ok()) {
-    LOG(FATAL) << status.message();
+    LOG(DFATAL) << status.message();
   }
   return 19;
 }

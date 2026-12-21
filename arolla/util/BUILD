@@ -91,7 +91,6 @@ cc_library(
     ],
     local_defines = ["AROLLA_IMPLEMENTATION"],
     deps = [
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/algorithm:container",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/base:no_destructor",
@@ -106,6 +105,7 @@ cc_library(
         "@com_google_absl//absl/numeric:int128",
         "@com_google_absl//absl/random",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:cord",
@@ -150,6 +150,7 @@ cc_test(
     size = "small",
     srcs = ["class_info_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/hash",
         "@com_google_absl//absl/strings",
@@ -162,6 +163,7 @@ cc_test(
     size = "small",
     srcs = ["algorithms_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -172,6 +174,7 @@ cc_binary(
     testonly = 1,
     srcs = ["benchmarks.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
@@ -192,6 +195,7 @@ cc_test(
     size = "small",
     srcs = ["binary_search_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/types:span",
         "@com_google_googletest//:gtest_main",
@@ -203,6 +207,7 @@ cc_test(
     size = "small",
     srcs = ["bits_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -212,6 +217,7 @@ cc_test(
     name = "bytes_test",
     srcs = ["bytes_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_absl//absl/strings:string_view",
@@ -224,6 +230,7 @@ cc_test(
     testonly = 1,
     srcs = ["cancellation_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_absl//absl/status",
@@ -238,6 +245,7 @@ cc_binary(
     testonly = 1,
     srcs = ["cancellation_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_absl//absl/base:no_destructor",
@@ -250,6 +258,7 @@ cc_test(
     name = "demangle_test",
     srcs = ["demangle_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -260,6 +269,7 @@ cc_test(
     size = "small",
     srcs = ["fast_dynamic_downcast_final_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -270,6 +280,7 @@ cc_binary(
     testonly = 1,
     srcs = ["class_info_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
@@ -281,6 +292,7 @@ cc_binary(
     testonly = 1,
     srcs = ["fast_dynamic_downcast_final_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
@@ -292,6 +304,7 @@ cc_test(
     size = "small",
     srcs = ["fingerprint_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/container:flat_hash_set",
         "@com_google_googletest//:gtest_main",
@@ -303,6 +316,7 @@ cc_binary(
     testonly = 1,
     srcs = ["fingerprint_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/strings:string_view",
         "@com_google_benchmark//:benchmark_main",
@@ -315,6 +329,7 @@ cc_test(
     size = "small",
     srcs = ["iterator_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -324,6 +339,7 @@ cc_test(
     name = "map_test",
     srcs = ["map_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_googletest//:gtest_main",
@@ -336,6 +352,7 @@ cc_test(
         "memory_test.cc",
     ],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -345,6 +362,7 @@ cc_test(
     name = "meta_test",
     srcs = ["meta_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/status:statusor",
         "@com_google_googletest//:gtest_main",
@@ -355,6 +373,7 @@ cc_test(
     name = "once_callbacks_test",
     srcs = ["once_callbacks_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -365,6 +384,7 @@ cc_test(
     size = "small",
     srcs = ["operator_name_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/strings:string_view",
         "@com_google_googletest//:gtest_main",
@@ -375,6 +395,7 @@ cc_test(
     name = "overflow_test",
     srcs = ["overflow_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/numeric:int128",
         "@com_google_absl//absl/status",
@@ -388,6 +409,7 @@ cc_binary(
     testonly = 1,
     srcs = ["overflow_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
@@ -403,6 +425,7 @@ cc_test(
     name = "permanent_event_test",
     srcs = ["permanent_event_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/time",
         "@com_google_googletest//:gtest_main",
@@ -414,6 +437,7 @@ cc_binary(
     testonly = 1,
     srcs = ["signal_safe_event_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/base:no_destructor",
         "@com_google_benchmark//:benchmark_main",
@@ -431,6 +455,7 @@ cc_test(
     size = "small",
     srcs = ["signal_safe_event_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/synchronization",
@@ -443,6 +468,7 @@ cc_test(
     name = "status_test",
     srcs = ["status_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_absl//absl/container:flat_hash_map",
@@ -460,6 +486,7 @@ cc_test(
     name = "struct_field_test",
     srcs = ["struct_field_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/memory",
         "@com_google_absl//absl/status",
@@ -472,6 +499,7 @@ cc_test(
     name = "unit_test",
     srcs = ["unit_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_googletest//:gtest_main",
@@ -482,6 +510,7 @@ cc_test(
     name = "repr_test",
     srcs = ["repr_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_googletest//:gtest_main",
@@ -492,6 +521,7 @@ cc_test(
     name = "raw_span_test",
     srcs = ["raw_span_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/types:span",
         "@com_google_googletest//:gtest_main",
@@ -502,6 +532,7 @@ cc_test(
     name = "text_test",
     srcs = ["text_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "//arolla/util/testing",
         "@com_google_absl//absl/strings:cord",
@@ -514,6 +545,7 @@ cc_test(
     name = "string_test",
     srcs = ["string_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -523,6 +555,7 @@ cc_test(
     name = "switch_index_test",
     srcs = ["switch_index_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -532,6 +565,7 @@ cc_test(
     name = "thread_safe_shared_ptr_test",
     srcs = ["thread_safe_shared_ptr_test.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/base:no_destructor",
         "@com_google_benchmark//:benchmark_main",
@@ -559,6 +593,7 @@ cc_test(
         "preallocated_buffers_test.cc",
     ],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/types:span",
         "@com_google_googletest//:gtest_main",
@@ -571,6 +606,7 @@ cc_test(
         "refcount_test.cc",
     ],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_googletest//:gtest_main",
     ],
@@ -581,6 +617,7 @@ cc_binary(
     testonly = 1,
     srcs = ["refcount_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
@@ -593,6 +630,7 @@ cc_test(
         "refcount_ptr_test.cc",
     ],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/cleanup",
         "@com_google_absl//absl/log:check",
@@ -605,6 +643,7 @@ cc_binary(
     testonly = 1,
     srcs = ["refcount_ptr_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_benchmark//:benchmark_main",
@@ -618,6 +657,7 @@ cc_test(
         "lru_cache_test.cc",
     ],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/hash",
         "@com_google_absl//absl/strings:string_view",
@@ -630,6 +670,7 @@ cc_binary(
     testonly = 1,
     srcs = ["lru_cache_benchmark.cc"],
     deps = [
+        ":status_backport",
         ":util",
         "@com_google_absl//absl/hash",
         "@com_google_absl//absl/strings",
@@ -648,6 +689,7 @@ cc_test(
     name = "traceme_test",
     srcs = ["traceme_test.cc"],
     deps = [
+        ":status_backport",
         ":traceme",
         "@com_google_googletest//:gtest_main",
     ],

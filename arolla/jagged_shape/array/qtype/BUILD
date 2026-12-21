@@ -48,6 +48,7 @@ cc_test(
         "//arolla/jagged_shape/dense_array/qtype",
         "//arolla/jagged_shape/qtype",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "//arolla/util/testing",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",

@@ -17,7 +17,7 @@
 #include <utility>
 
 #include "absl/base/no_destructor.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "arolla/expr/optimization/optimizer.h"
 #include "arolla/expr/optimization/peephole_optimizations/arithmetic.h"

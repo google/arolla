@@ -22,7 +22,7 @@
 #include "absl/base/nullability.h"
 #include "absl/base/thread_annotations.h"
 #include "absl/log/check.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/synchronization/mutex.h"
 #include "arolla/util/cancellation.h"
 #include "py/arolla/py_utils/py_utils.h"

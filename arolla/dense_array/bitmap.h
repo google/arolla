@@ -27,7 +27,7 @@
 #include "absl/base/optimization.h"
 #include "absl/log/check.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/types/span.h"
 #include "arolla/memory/buffer.h"
 #include "arolla/memory/raw_buffer_factory.h"

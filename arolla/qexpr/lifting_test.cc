@@ -20,6 +20,7 @@
 #include <type_traits>
 
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "arolla/memory/optional_value.h"
 #include "arolla/util/meta.h"
 

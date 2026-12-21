@@ -25,6 +25,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/container/inlined_vector.h"
 #include "absl/hash/hash_testing.h"
 #include "arolla/qtype/qtype.h"

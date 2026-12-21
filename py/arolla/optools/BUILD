@@ -127,6 +127,7 @@ py_binary(
     name = "benchmarks",
     srcs = ["benchmarks.py"],
     deps = [
+        "//arolla/util:status_backport",
         "//py:python_path",
         "//py/arolla",
         requirement("google-benchmark"),

@@ -27,7 +27,7 @@
 #include "absl/log/check.h"
 #include "absl/random/random.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "arolla/decision_forest/batched_evaluation/batched_forest_evaluator.h"
 #include "arolla/decision_forest/decision_forest.h"
 #include "arolla/decision_forest/testing/test_util.h"

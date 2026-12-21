@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "arolla/expr/registered_expr_operator.h"
 #include "arolla/expr/testing/test_operators.h"
 #include "arolla/util/init_arolla.h"

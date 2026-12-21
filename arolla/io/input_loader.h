@@ -31,7 +31,7 @@
 #include "absl/functional/any_invocable.h"
 #include "absl/functional/bind_front.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
@@ -145,7 +145,8 @@ class InputLoader : public InputLoaderBase {
 };
 
 template <typename T>
-using InputLoaderPtr = std::unique_ptr<InputLoader<T>>;
+using InputLoaderPtr ABSL_DEPRECATE_AND_INLINE() =
+    std::unique_ptr<InputLoader<T>>;
 
 // A helper to construct type erased QType getter for an input loader. The
 // functor will not own the input loader.

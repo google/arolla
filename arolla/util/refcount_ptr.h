@@ -201,8 +201,6 @@ class ABSL_NULLABILITY_COMPATIBLE ABSL_ATTRIBUTE_TRIVIAL_ABI RefcountPtr {
     rhs.ptr_ = tmp;           // the std::swap implementation.
   }
 
-  using absl_nullability_compatible = void;
-
  private:
   template <typename S>
   friend class RefcountPtr;

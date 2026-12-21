@@ -34,10 +34,10 @@ cc_library(
     local_defines = ["AROLLA_IMPLEMENTATION"],
     deps = [
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/base:no_destructor",
         "@com_google_absl//absl/hash",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:str_format",
@@ -51,6 +51,7 @@ cc_test(
     srcs = ["table_test.cc"],
     deps = [
         ":naming",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
@@ -62,6 +63,7 @@ cc_test(
     srcs = ["policy_test.cc"],
     deps = [
         ":naming",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
@@ -74,6 +76,7 @@ cc_test(
     deps = [
         ":naming",
         "//arolla/util:status_backport",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_googletest//:gtest_main",
     ],
 )

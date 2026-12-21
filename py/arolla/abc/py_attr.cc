@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/strings/str_format.h"
 #include "absl/types/span.h"
 #include "arolla/expr/expr_attributes.h"

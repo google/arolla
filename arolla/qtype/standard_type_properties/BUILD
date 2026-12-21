@@ -57,6 +57,7 @@ cc_test(
         "//arolla/memory",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
@@ -72,6 +73,7 @@ cc_test(
         "//arolla/dense_array/qtype",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -86,6 +88,7 @@ cc_binary(
         "//arolla/dense_array/qtype",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
     ],

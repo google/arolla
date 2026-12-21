@@ -34,7 +34,7 @@
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
@@ -91,7 +91,7 @@ class TupleQType final : public QType {
       if (!status.ok()) {
         // Always successful, because we has just checked that there is no
         // collision with fields.
-        LOG(FATAL) << status;
+        LOG(DFATAL) << status;
       }
     }
     return std::make_unique<TupleQType>(

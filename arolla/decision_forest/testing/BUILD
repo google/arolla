@@ -53,6 +53,7 @@ cc_test(
         "//arolla/memory",
         "//arolla/qexpr",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/random",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",

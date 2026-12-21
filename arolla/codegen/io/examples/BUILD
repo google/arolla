@@ -80,6 +80,7 @@ cc_test(
         "//arolla/util",
         "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings",

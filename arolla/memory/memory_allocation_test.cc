@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "arolla/memory/frame.h"
 
 namespace arolla {

@@ -30,7 +30,7 @@ cc_library(
         "//arolla/memory",
         "//arolla/qexpr",
         "//arolla/qtype",
-        "//arolla/util:status_backport",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/types:span",
     ],

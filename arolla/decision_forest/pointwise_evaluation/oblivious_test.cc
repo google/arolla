@@ -20,6 +20,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "arolla/decision_forest/decision_forest.h"
 #include "arolla/decision_forest/split_condition.h"
 #include "arolla/decision_forest/split_conditions/interval_split_condition.h"

@@ -43,6 +43,7 @@ cc_binary(
         "//arolla/io",
         "//arolla/memory",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/container:flat_hash_map",
         "@com_google_absl//absl/log:check",
         "@com_google_benchmark//:benchmark_main",
@@ -57,6 +58,7 @@ cc_test(
         ":testing",
         "//arolla/io",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )

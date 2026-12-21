@@ -16,7 +16,7 @@
 
 #include "absl/log/log.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "arolla/codegen/expr/optimizations.h"
 #include "arolla/expr/expr.h"
@@ -50,7 +50,7 @@ int Register() {
              ::arolla::expr::Literal(0.0)});
       });
   if (!status.ok()) {
-    LOG(FATAL) << status.message();
+    LOG(DFATAL) << status.message();
   }
   return 0;
 }

@@ -31,8 +31,8 @@ cc_library(
         ":standard_operator_package",
         "//arolla/expr/operators",
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
     ],
     alwayslink = True,
 )

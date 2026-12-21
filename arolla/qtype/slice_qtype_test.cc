@@ -17,6 +17,7 @@
 #include <cstdint>
 
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "arolla/qtype/base_types.h"
 #include "arolla/qtype/derived_qtype.h"
 #include "arolla/qtype/qtype_traits.h"

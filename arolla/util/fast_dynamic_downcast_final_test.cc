@@ -17,6 +17,7 @@
 #include <new>
 
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 
 namespace arolla {
 namespace {

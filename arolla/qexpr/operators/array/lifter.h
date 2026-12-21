@@ -17,7 +17,7 @@
 
 #include <type_traits>
 
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "arolla/array/array.h"
 #include "arolla/array/edge.h"

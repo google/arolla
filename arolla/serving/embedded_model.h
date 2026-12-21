@@ -20,7 +20,7 @@
 
 #include "absl/base/no_destructor.h"  // IWYU pragma: keep, macro definition
 #include "absl/status/status.h"  // IWYU pragma: keep, macro definition
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"  // IWYU pragma: keep, macro definition
 #include "absl/strings/str_format.h"  // IWYU pragma: keep, macro definition
 #include "absl/strings/string_view.h"  // IWYU pragma: keep, macro definition

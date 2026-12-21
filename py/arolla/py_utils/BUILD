@@ -84,6 +84,7 @@ cc_test(
     deps = [
         ":error_converter_registry",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
@@ -105,6 +106,7 @@ cc_test(
     srcs = ["py_object_ptr_impl_test.cc"],
     deps = [
         ":py_object_ptr_impl",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/base:nullability",
         "@com_google_googletest//:gtest_main",
         "@rules_python//python/cc:current_py_cc_headers",  # buildcleaner: keep

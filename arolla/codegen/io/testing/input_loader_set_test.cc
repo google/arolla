@@ -17,6 +17,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/status/status_matchers.h"
 #include "arolla/codegen/io/testing/test_input_loader_set_spec_by_value.h"
 #include "arolla/io/input_loader.h"

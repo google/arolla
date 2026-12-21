@@ -25,6 +25,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
@@ -515,6 +516,7 @@ TEST(StatusTest, WithUpdatedMessage) {
   absl::Status status =
       Error(absl::InternalError("old message"), std::string("payload"),
             CausedBy(absl::FailedPreconditionError("cause")));
+  status.AddSourceLocation();
   status.SetPayload("some_other_payload", absl::Cord("other payload"));
   auto updated_status = WithUpdatedMessage(status, "new message");
 
@@ -526,6 +528,16 @@ TEST(StatusTest, WithUpdatedMessage) {
       CauseIs(StatusIs(absl::StatusCode::kFailedPrecondition, "cause")));
   EXPECT_THAT(updated_status.GetPayload("some_other_payload"),
               Optional(absl::Cord("other payload")));
+
+  auto old_source_locations = status.GetSourceLocations();
+  auto updated_source_locations = updated_status.GetSourceLocations();
+  ASSERT_THAT(old_source_locations.size(), Eq(updated_source_locations.size()));
+  for (int i = 0; i < old_source_locations.size(); ++i) {
+    EXPECT_THAT(old_source_locations[i].file_name(),
+                Eq(updated_source_locations[i].file_name()));
+    EXPECT_THAT(old_source_locations[i].line(),
+                Eq(updated_source_locations[i].line()));
+  }
 }
 
 TEST(StatusTest, WithNote) {

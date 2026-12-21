@@ -39,11 +39,11 @@ cc_library(
     deps = [
         "//arolla/memory",
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/container:inlined_vector",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings:str_format",
         "@com_google_absl//absl/types:span",
@@ -60,6 +60,7 @@ cc_test(
         ":dense_array",
         "//arolla/memory",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/strings:string_view",
         "@com_google_googletest//:gtest_main",
     ],
@@ -72,6 +73,7 @@ cc_test(
         ":dense_array",
         "//arolla/memory",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/types:span",
@@ -85,6 +87,7 @@ cc_test(
     deps = [
         ":dense_array",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
@@ -97,6 +100,7 @@ cc_test(
     deps = [
         ":dense_array",
         "//arolla/memory",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/random",
         "@com_google_absl//absl/random:distributions",
         "@com_google_absl//absl/status",
@@ -113,6 +117,7 @@ cc_binary(
     deps = [
         ":dense_array",
         "//arolla/memory",
+        "//arolla/util:status_backport",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
     ],
@@ -130,6 +135,7 @@ cc_binary(
     deps = [
         ":dense_array",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
     ],
@@ -147,6 +153,7 @@ cc_binary(
     deps = [
         ":dense_array",
         "//arolla/memory",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/types:span",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",

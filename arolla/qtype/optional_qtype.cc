@@ -81,7 +81,7 @@ void RegisterOptionalQType(QTypePtr optional_qtype) {
   } else if (sub_slots.size() == 2) {
     DCHECK_EQ(sub_slots[1].GetType(), value_qtype);
   } else {
-    LOG(FATAL) << "Unexpected number of subslots in optional: "
+    LOG(DFATAL) << "Unexpected number of subslots in optional: "
                 << sub_slots.size();
   }
   GetOptionalQTypeMaps()->Register(value_qtype, optional_qtype);

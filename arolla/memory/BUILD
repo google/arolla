@@ -41,7 +41,6 @@ cc_library(
     local_defines = ["AROLLA_IMPLEMENTATION"],
     deps = [
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/base:dynamic_annotations",
         "@com_google_absl//absl/base:no_destructor",
@@ -50,6 +49,7 @@ cc_library(
         "@com_google_absl//absl/container:inlined_vector",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:cord",
@@ -64,6 +64,7 @@ cc_test(
     srcs = ["frame_benchmark.cc"],
     deps = [
         ":memory",
+        "//arolla/util:status_backport",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
     ],
@@ -80,6 +81,7 @@ cc_test(
         ":memory",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/container:inlined_vector",
         "@com_google_absl//absl/hash:hash_testing",
         "@com_google_googletest//:gtest_main",
@@ -92,6 +94,7 @@ cc_test(
     srcs = ["raw_buffer_factory_test.cc"],
     deps = [
         ":memory",
+        "//arolla/util:status_backport",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest_main",
         "@com_google_protobuf//:protobuf_lite",
@@ -105,6 +108,7 @@ cc_test(
     deps = [
         ":memory",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/hash:hash_testing",
         "@com_google_absl//absl/strings:str_format",
         "@com_google_absl//absl/strings:string_view",
@@ -118,6 +122,7 @@ cc_test(
     srcs = ["void_buffer_test.cc"],
     deps = [
         ":memory",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/hash:hash_testing",
         "@com_google_googletest//:gtest_main",
     ],
@@ -132,6 +137,7 @@ cc_test(
         "//arolla/util:status_backport",
         "@com_google_absl//absl/base:dynamic_annotations",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_googletest//:gtest_main",
     ],
@@ -142,6 +148,7 @@ cc_test(
     srcs = ["memory_allocation_test.cc"],
     deps = [
         ":memory",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -152,6 +159,7 @@ cc_test(
     deps = [
         ":memory",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/status:statusor",

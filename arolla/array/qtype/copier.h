@@ -26,7 +26,7 @@
 
 #include "absl/log/check.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/types/span.h"
 #include "arolla/array/array.h"
 #include "arolla/array/id_filter.h"

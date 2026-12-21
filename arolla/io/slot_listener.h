@@ -28,7 +28,7 @@
 #include "absl/functional/any_invocable.h"
 #include "absl/log/die_if_null.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"

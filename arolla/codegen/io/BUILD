@@ -217,6 +217,7 @@ cc_test(
         "//arolla/proto/testing:test_cc_proto",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )

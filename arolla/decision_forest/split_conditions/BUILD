@@ -46,6 +46,7 @@ cc_test(
         "//arolla/decision_forest",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )

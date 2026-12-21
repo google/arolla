@@ -22,6 +22,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/strings/string_view.h"
 #include "arolla/array/id_filter.h"
 #include "arolla/dense_array/dense_array.h"

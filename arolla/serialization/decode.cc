@@ -16,7 +16,7 @@
 
 #include <utility>
 
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/status/statusor.h"
 #include "arolla/serialization_base/base.pb.h"
 #include "arolla/serialization_base/container_proto.h"

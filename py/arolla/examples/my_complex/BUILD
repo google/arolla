@@ -72,6 +72,7 @@ cc_test(
         ":my_complex_type",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -83,8 +84,8 @@ cc_library(
         ":my_complex_type",
         "//arolla/optools",
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
     ],
     alwayslink = True,
 )

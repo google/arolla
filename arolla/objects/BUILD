@@ -43,6 +43,7 @@ cc_test(
     deps = [
         ":objects",
         "//arolla/qtype",
+        "//arolla/util:status_backport",
         "//arolla/util/testing",
         "@com_google_googletest//:gtest_main",
     ],

@@ -20,7 +20,7 @@
 {%- if needs_status_header -%}
 {%-   do include_lines.append('#include "absl/status/status.h"') -%}
 {%- endif -%}
-{%- do include_lines.append('#include "arolla/util/status_macros_backport.h"') -%}
+{%- do include_lines.append('#include "absl/status/status_macros.h"') -%}
 {%- do include_lines.append('#include "absl/status/statusor.h"') -%}
 {%- do include_lines.append('#include "absl/strings/string_view.h"') -%}
 {%- do include_lines.append('#include "absl/types/span.h"') -%}

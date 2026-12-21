@@ -22,6 +22,7 @@
 
 #include "benchmark/benchmark.h"
 #include "gmock/gmock.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/log/check.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"

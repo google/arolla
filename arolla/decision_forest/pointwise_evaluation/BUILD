@@ -46,7 +46,6 @@ cc_library(
         "//arolla/memory",
         "//arolla/qtype",
         "//arolla/util",
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/algorithm:container",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/container:fixed_array",
@@ -55,6 +54,7 @@ cc_library(
         "@com_google_absl//absl/container:inlined_vector",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
         "@com_google_absl//absl/strings",
         "@com_google_absl//absl/strings:str_format",
@@ -69,11 +69,11 @@ cc_library(
     ],
     local_defines = ["AROLLA_IMPLEMENTATION"],
     deps = [
-        "//arolla/util:status_backport",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/container:inlined_vector",
         "@com_google_absl//absl/log:check",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/status:statusor",
     ],
 )
@@ -89,6 +89,7 @@ cc_test(
         "//arolla/memory",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/random",
         "@com_google_absl//absl/random:distributions",
         "@com_google_absl//absl/status",
@@ -107,6 +108,7 @@ cc_test(
         ":pointwise_evaluation",
         "//arolla/decision_forest",
         "//arolla/decision_forest/split_conditions",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -120,6 +122,7 @@ cc_test(
         "//arolla/memory",
         "//arolla/qtype",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -140,6 +143,7 @@ cc_binary(
         "@com_google_absl//absl/random",
         "@com_google_absl//absl/random:distributions",
         "@com_google_absl//absl/status",
+        "@com_google_absl//absl/status:status_macros",
         "@com_google_absl//absl/types:span",
         "@com_google_benchmark//:benchmark_main",
         "@com_google_googletest//:gtest",
@@ -157,6 +161,7 @@ cc_test(
     srcs = ["pointwise_test.cc"],
     deps = [
         ":pointwise",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/types:span",

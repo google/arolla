@@ -124,6 +124,7 @@ cc_test(
         "//arolla/qexpr",
         "//arolla/qexpr/operators/core",
         "//arolla/qexpr/testing",
+        "//arolla/util:status_backport",
         "//arolla/util/testing",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",

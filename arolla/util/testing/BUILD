@@ -71,6 +71,7 @@ cc_test(
     deps = [
         ":test_cc_proto",
         ":testing",
+        "//arolla/util:status_backport",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -81,6 +82,7 @@ cc_test(
     deps = [
         ":testing",
         "//arolla/util",
+        "//arolla/util:status_backport",
         "@com_google_absl//absl/status",
         "@com_google_absl//absl/status:status_matchers",
         "@com_google_absl//absl/status:statusor",

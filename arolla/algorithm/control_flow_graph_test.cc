@@ -18,8 +18,9 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "arolla/util/status_macros_backport.h"
 #include "absl/status/status.h"
-#include "arolla/util/status_macros_backport.h"  // IWYU pragma: keep, macro definition
+#include "absl/status/status_macros.h"  // IWYU pragma: keep, macro definition
 #include "absl/status/status_matchers.h"
 
 namespace arolla {

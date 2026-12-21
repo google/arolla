@@ -26,7 +26,7 @@
 
 #include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
-#include "arolla/util/status_macros_backport.h"
+#include "absl/status/status_macros.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "arolla/expr/expr.h"
