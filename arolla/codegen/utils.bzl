@@ -14,6 +14,7 @@
 
 """Utility functions for creating codegeneration build rules."""
 
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@bazel_skylib//lib:structs.bzl", "structs")
 
@@ -184,11 +185,117 @@ EVAL_PYTHON_FUNCTION_CALL_DEPS = [
     arolla_repo_dep("@com_google_absl_py//absl/flags"),
 ]
 
+_MAKE_PATH_VARS = ("execpath", "location")
+_UNSUPPORTED_MAKE_VARS = tuple(
+    ["$(%s " % var for var in ("execpath", "execpaths", "location", "locations", "rootpath", "rootpaths")] +
+    ["$@", "$<"],
+)
+
+def _path_placeholder(prefix, index):
+    """Returns a placeholder expanded lazily inside map_each."""
+    return "__AROLLA_%s_%d__" % (prefix, index)
+
+def _replace_target_make_vars(spec_json, target, placeholder):
+    """Replaces make-variable references for a single target with placeholder."""
+    candidates = (target, target[1:]) if target.startswith(":") else (target, ":" + target)
+    for var in _MAKE_PATH_VARS:
+        for candidate in candidates:
+            spec_json = spec_json.replace("$(%s %s)" % (var, candidate), placeholder)
+    return spec_json
+
+def _replace_make_vars(name, spec_json, outs, data):
+    """Replaces make-variable file path references with path-mapping placeholders."""
+    for prefix, targets in (("OUT", outs), ("DATA", data)):
+        for i, target in enumerate(targets):
+            spec_json = _replace_target_make_vars(
+                spec_json,
+                target,
+                _path_placeholder(prefix, i),
+            )
+    for token in _UNSUPPORTED_MAKE_VARS:
+        if token in spec_json:
+            fail("Unsupported or unexpanded make variable %s in python_function_call_genrule %s" % (token.strip(), name))
+    return spec_json
+
+def _expand_spec(entry):
+    spec_json = entry.spec_json
+    for placeholder, file in entry.subs:
+        spec_json = spec_json.replace(placeholder, json.encode(file.path)[1:-1])
+    return spec_json
+
+def _add_action_args(ctx, args):
+    """Populates CLI flags, expanding mapped File paths lazily in map_each."""
+    spec_json = ctx.attr.spec_json
+    subs = []
+    for i, out_file in enumerate(ctx.outputs.outs):
+        placeholder = _path_placeholder("OUT", i)
+        if placeholder in spec_json:
+            subs.append((placeholder, out_file))
+    for i, target in enumerate(ctx.attr.data):
+        placeholder = _path_placeholder("DATA", i)
+        if placeholder in spec_json:
+            files = target[DefaultInfo].files.to_list()
+            if len(files) != 1:
+                fail("Expected 1 file for %s, got %d" % (target.label, len(files)))
+            subs.append((placeholder, files[0]))
+    args.add_all(
+        "--arolla_call_python_function_spec",
+        [struct(spec_json = spec_json, subs = tuple(subs))],
+        map_each = _expand_spec,
+    )
+
+def _python_function_call_impl(ctx):
+    # Expand File paths lazily inside map_each rather than baking execpaths into
+    # spec_json so Blaze can strip configuration prefixes under path mapping.
+    args = ctx.actions.args()
+    _add_action_args(ctx, args)
+    env = {
+        "LC_ALL": "C.UTF-8",
+    } | ctx.attr.env
+    ctx.actions.run(
+        executable = ctx.executable.generator,
+        outputs = ctx.outputs.outs,
+        inputs = depset(transitive = [t[DefaultInfo].files for t in ctx.attr.data]),
+        tools = [t[DefaultInfo].files_to_run for t in ctx.attr.data],
+        arguments = [args],
+        mnemonic = "PythonFunctionCall",
+        env = env,
+        execution_requirements = (
+            {"local": ""} if ctx.attr.local else {"supports-path-mapping": "1"}
+        ),
+    )
+    return [
+        DefaultInfo(
+            files = depset(ctx.outputs.outs),
+            data_runfiles = ctx.runfiles(files = ctx.outputs.outs),
+        ),
+        # Match native.genrule compatibility for targets listed in cc_* deps.
+        CcInfo(),
+    ]
+
+_python_function_call = rule(
+    implementation = _python_function_call_impl,
+    attrs = {
+        "data": attr.label_list(allow_files = True, cfg = "exec"),
+        "env": attr.string_dict(),
+        "generator": attr.label(executable = True, cfg = "exec", mandatory = True),
+        "local": attr.bool(),
+        "outs": attr.output_list(mandatory = True),
+        "spec_json": attr.string(mandatory = True),
+    },
+    # Emit outputs under genfiles/ for parity with native.genrule.
+    # buildifier: disable=output-to-genfiles
+    output_to_genfiles = True,
+)
+
 def python_function_call_genrule(
         name,
         function,
         outs,
         env = {},
+        local = False,
+        testonly = False,
+        tags = [],
         **kwargs):
     """Executes provided python function that should generate `outs` files.
 
@@ -197,15 +304,18 @@ def python_function_call_genrule(
       function: `call_python_function` struct specification.
         Function must generate files specified in `outs`.
       outs: resulting file names that function must produce.
-      env: a dict of environment variables to pass to the genrule.
-      **kwargs: Extra arguments passed to all generated rules.
+      env: a dict of environment variables to pass to the action.
+      local: whether to run the action locally without remote execution/path mapping.
+      testonly: whether the target is testonly.
+      tags: tags for the rule.
+      **kwargs: Extra arguments passed to the rule.
     """
     if not is_python_function_call(function):
         fail("function must be call_python_function")
-    script_kwargs = dict(kwargs)
-    script_kwargs.pop("visibility", None)
-    script_kwargs.pop("tags", None)
-    script_kwargs.pop("stamp", None)
+    tags = list(tags)
+    local = bool(local) or ("local" in tags)
+    if local and "local" not in tags:
+        tags.append("local")
 
     new_deps = [d for d in function.deps if d not in EVAL_PYTHON_FUNCTION_CALL_DEPS]
     if new_deps:
@@ -218,21 +328,25 @@ def python_function_call_genrule(
                     arolla_repo_dep("//arolla/codegen:eval_python_function_call_lib"),
                 ],
             ),
-            **script_kwargs
+            testonly = testonly,
+            local = local,
         )
     else:
         generator = arolla_repo_dep("//arolla/codegen:eval_python_function_call")
 
-    env = {"LC_ALL": "C.UTF-8"} | env
-    native.genrule(
+    spec_json = json.encode(_maybe_strip_deps_and_data(function))
+    spec_json = _replace_make_vars(name, spec_json, outs, function.data)
+
+    _python_function_call(
         name = name,
+        generator = generator,
         outs = outs,
-        cmd = '{env} $(execpath {generator}) --arolla_call_python_function_spec="{spec}"'.format(
-            env = " ".join(["{}={}".format(k, bash_escape(v)) for k, v in env.items()]),
-            generator = generator,
-            spec = encode_call_python_function(function),
-        ),
-        tools = [generator] + function.data,
+        data = function.data,
+        spec_json = spec_json,
+        env = env,
+        local = local,
+        testonly = testonly,
+        tags = tags,
         **kwargs
     )
 
