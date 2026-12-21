@@ -58,7 +58,7 @@ GetCollectionInputLoader() {
   static const InputLoader<Input>* impl = ChainInputLoader<Input>::Build(
 {%-       for loader in sub_input_loaders %}
           // Not using make_unique to avoid binary size blowup.
-          ::arolla::InputLoaderPtr<Input>(static_cast<InputLoader<Input>*>(
+          std::unique_ptr<InputLoader<Input>>(static_cast<InputLoader<Input>*>(
             new {{ loader }}()))
 {%-           if not loop.last -%}
 ,

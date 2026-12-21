@@ -16,6 +16,7 @@
 #define AROLLA_IO_ACCESSORS_INPUT_LOADER_H_
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -162,14 +163,14 @@ class AccessorsInputLoader<Input,
   using NameAccessorsTuple = std::tuple<std::pair<std::string, Accessors>...>;
 
  public:
-  static absl::StatusOr<InputLoaderPtr<Input>> Build(
+  static absl::StatusOr<std::unique_ptr<InputLoader<Input>>> Build(
       NameAccessorsTuple accessors) {
     auto output_types_in_order = CreateOutputTypesInOrder(
         accessors,
         std::make_index_sequence<std::tuple_size<NameAccessorsTuple>::value>{});
     RETURN_IF_ERROR(ValidateDuplicatedNames(output_types_in_order));
     // Not using make_shared to avoid binary size blowup.
-    return InputLoaderPtr<Input>(
+    return std::unique_ptr<InputLoader<Input>>(
         static_cast<InputLoader<Input>*>(new AccessorsInputLoader(
             std::move(accessors), std::move(output_types_in_order))));
   }
@@ -263,7 +264,7 @@ class AccessorsInputLoader<Input,
 // };
 //
 // ASSIGN_OR_RETURN(
-//    InputLoaderPtr<MyInput> input_loader,
+//    std::unique_ptr<InputLoader<MyInput>> input_loader,
 //    CreateAccessorsInputLoader<MyInput>(
 //      "a", [](const MyInput& s) { return s.a; },  //
 //      "b", [](const MyInput& s) { return s.b; },  //
@@ -276,7 +277,8 @@ using AccessorsInputLoader =
 // Constructs AccessorsInputLoader from provided tuple.
 // See comments for AccessorsInputLoader for more details.
 template <class Input, class... Accessors>
-absl::StatusOr<InputLoaderPtr<Input>> CreateAccessorsInputLoaderFromTuple(
+absl::StatusOr<std::unique_ptr<InputLoader<Input>>>
+CreateAccessorsInputLoaderFromTuple(
     std::tuple<std::pair<std::string, Accessors>...> name_accessors) {
   return AccessorsInputLoader<Input, decltype(name_accessors)>::Build(
       std::move(name_accessors));
@@ -294,7 +296,7 @@ absl::StatusOr<InputLoaderPtr<Input>> CreateAccessorsInputLoaderFromTuple(
 // See more details in AccessorsInputLoader comments.
 // Due to compiler limitations function is compiled with up to 300 accessors.
 template <class Input, class... NameAccessors>
-absl::StatusOr<InputLoaderPtr<Input>> CreateAccessorsInputLoader(
+absl::StatusOr<std::unique_ptr<InputLoader<Input>>> CreateAccessorsInputLoader(
     NameAccessors... name_accessors) {
   return CreateAccessorsInputLoaderFromTuple<Input>(
       accessor_helpers_impl::ConvertNameAccessorsPackToNestedTuple(

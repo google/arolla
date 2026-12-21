@@ -16,6 +16,7 @@
 #define AROLLA_IO_TUPLE_INPUT_LOADER_H_
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -46,14 +47,14 @@ class TupleInputLoader<std::tuple<Ts...>> final
  public:
   using Input = std::tuple<Ts...>;
 
-  static absl::StatusOr<InputLoaderPtr<Input>> Create(
+  static absl::StatusOr<std::unique_ptr<InputLoader<Input>>> Create(
       std::vector<std::string> arg_names) {
     if (arg_names.size() != sizeof...(Ts)) {
       return absl::InvalidArgumentError(
           absl::StrFormat("tuple size doesn't match arg_names size: %d vs %d",
                           sizeof...(Ts), arg_names.size()));
     }
-    return InputLoaderPtr<Input>(
+    return std::unique_ptr<InputLoader<Input>>(
         static_cast<InputLoader<Input>*>(new TupleInputLoader<Input>(
             std::move(arg_names), std::index_sequence_for<Ts...>{})));
   }

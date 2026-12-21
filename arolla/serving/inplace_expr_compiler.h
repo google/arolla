@@ -195,7 +195,7 @@ absl::StatusOr<InplaceModelFunction<T>> CompileInplaceExprOnStruct(
 
 // Creates InputLoader for given struct with defined QType with named fields.
 template <typename Struct>
-absl::StatusOr<InputLoaderPtr<Struct>> CreateStructInputLoader() {
+absl::StatusOr<std::unique_ptr<InputLoader<Struct>>> CreateStructInputLoader() {
   return StructInputLoader<Struct>::Create(
       inplace_expr_compiler_impl::CollectInternalSlots(
           TypedSlot::UnsafeFromOffset(GetQType<Struct>(), 0)));

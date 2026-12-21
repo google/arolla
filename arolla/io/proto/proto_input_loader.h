@@ -15,6 +15,7 @@
 #ifndef AROLLA_IO_PROTO_PROTO_INPUT_LOADER_H_
 #define AROLLA_IO_PROTO_PROTO_INPUT_LOADER_H_
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -58,7 +59,7 @@ class ProtoFieldsLoader : public InputLoader<google::protobuf::Message> {
   //   `foo/@keys`: selects all sorted keys in the map.
   //   `foo/@values`: selects all values sorted by key in the map.
   //
-  static absl::StatusOr<InputLoaderPtr<google::protobuf::Message>> Create(
+  static absl::StatusOr<std::unique_ptr<InputLoader<google::protobuf::Message>>> Create(
       const google::protobuf::Descriptor* descr,
       proto::StringFieldType string_type = proto::StringFieldType::kText);
 

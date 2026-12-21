@@ -579,15 +579,17 @@ auto CompileModelExecutor(const ExprNodePtr& expr,
       expr, input_loader, &slot_listener, options);
 }
 template <class Output, class Input, class SideOutput = void>
-auto CompileModelExecutor(const ExprNodePtr& expr,
-                          const InputLoaderPtr<Input>& input_loader,
-                          const ModelExecutorOptions& options = {}) {
+auto CompileModelExecutor(
+    const ExprNodePtr& expr,
+    const std::unique_ptr<InputLoader<Input>>& input_loader,
+    const ModelExecutorOptions& options = {}) {
   return ModelExecutor<Input, Output, SideOutput>::Compile(
       expr, *input_loader, /*slot_listener=*/nullptr, options);
 }
 template <class Output, class Input, class SideOutput = void>
 auto CompileModelExecutor(
-    const ExprNodePtr& expr, const InputLoaderPtr<Input>& input_loader,
+    const ExprNodePtr& expr,
+    const std::unique_ptr<InputLoader<Input>>& input_loader,
     const std::unique_ptr<SlotListener<SideOutput>>& slot_listener,
     const ModelExecutorOptions& options = {}) {
   return ModelExecutor<Input, Output, SideOutput>::Compile(
@@ -616,7 +618,7 @@ auto BindModelExecutor(const CompiledExpr& compiled_expr,
 // TODO: Remove these functions.
 template <class Output, class Input, class SideOutput = void>
 auto BindModelExecutor(const CompiledExpr& compiled_expr,
-                       const InputLoaderPtr<Input>& input_loader,
+                       const std::unique_ptr<InputLoader<Input>>& input_loader,
                        const ModelExecutorOptions& options = {}) {
   return ModelExecutor<Input, Output, SideOutput>::Bind(
       compiled_expr, *input_loader, /*compiled_expr_with_side_output=*/nullptr,
@@ -625,7 +627,7 @@ auto BindModelExecutor(const CompiledExpr& compiled_expr,
 template <class Output, class Input, class SideOutput = void>
 auto BindModelExecutor(
     const CompiledExpr& compiled_expr,
-    const InputLoaderPtr<Input>& input_loader,
+    const std::unique_ptr<InputLoader<Input>>& input_loader,
     const std::unique_ptr<SlotListener<SideOutput>>& slot_listener,
     const ModelExecutorOptions& options = {}) {
   return ModelExecutor<Input, Output, SideOutput>::Bind(

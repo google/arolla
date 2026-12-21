@@ -151,13 +151,13 @@ class ExprCompilerBase {
   // ExprCompiler (but not the compiled ModelFunctions) exists.
   //
   Subclass& SetInputLoader(
-      absl::StatusOr<InputLoaderPtr<Input>> input_loader_or) & {
+      absl::StatusOr<std::unique_ptr<InputLoader<Input>>> input_loader_or) & {
     ASSIGN_OR_RETURN(input_loader_, std::move(input_loader_or),
                      RegisterError(_ << "in ExprCompiler::SetInputLoader"));
     return subclass();
   }
   Subclass&& SetInputLoader(
-      absl::StatusOr<InputLoaderPtr<Input>> input_loader_or) && {
+      absl::StatusOr<std::unique_ptr<InputLoader<Input>>> input_loader_or) && {
     return std::move(SetInputLoader(std::move(input_loader_or)));
   }
 
@@ -431,7 +431,7 @@ class ExprCompilerBase {
     }
     ASSIGN_OR_RETURN(expr::ExprNodePtr expr,
                      expr::CallOp(std::move(op), std::move(args)));
-    ASSIGN_OR_RETURN(InputLoaderPtr<Input> input_loader,
+    ASSIGN_OR_RETURN(std::unique_ptr<InputLoader<Input>> input_loader,
                      TupleInputLoader<Input>::Create(std::move(arg_names)));
     ASSIGN_OR_RETURN(
         auto model_executor,
@@ -461,7 +461,8 @@ class ExprCompilerBase {
     }
     ASSIGN_OR_RETURN(expr::ExprNodePtr expr,
                      expr::CallOp(std::move(op), std::move(arg_exprs)));
-    InputLoaderPtr<Input> input_loader = CreateTypedRefsInputLoader(args);
+    std::unique_ptr<InputLoader<Input>> input_loader =
+        CreateTypedRefsInputLoader(args);
     ASSIGN_OR_RETURN(
         auto model_executor,
         ModelExecutor::Compile(expr, *input_loader, slot_listener_.get(),
@@ -643,7 +644,7 @@ class ExprCompilerBase {
   }
 
   absl::Status first_error_;
-  InputLoaderPtr<Input> input_loader_ = nullptr;
+  std::unique_ptr<InputLoader<Input>> input_loader_ = nullptr;
   std::unique_ptr<const SlotListener<SideOutput>> slot_listener_ = nullptr;
 
   ThreadSafetyPolicy thread_safety_policy_ = ThreadSafetyPolicy::kUnspecified;

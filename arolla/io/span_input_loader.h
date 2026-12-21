@@ -16,6 +16,7 @@
 #define AROLLA_IO_SPAN_INPUT_LOADER_H_
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -74,11 +75,12 @@ class SpanInputLoader : public StaticInputLoader<absl::Span<const T>> {
   // All the Arolla types are copied into the frame as is, std::optional is
   // automatically converted into arolla::OptionalValue.
   //
-  static InputLoaderPtr<absl::Span<const T>> Create(
+  static std::unique_ptr<InputLoader<absl::Span<const T>>> Create(
       std::vector<std::string> output_names_in_order) {
     // Not using make_shared to avoid binary size blowup.
-    return InputLoaderPtr<absl::Span<const T>>(static_cast<InputLoader<Input>*>(
-        new SpanInputLoader<T>(std::move(output_names_in_order))));
+    return std::unique_ptr<InputLoader<absl::Span<const T>>>(
+        static_cast<InputLoader<Input>*>(
+            new SpanInputLoader<T>(std::move(output_names_in_order))));
   }
 
  private:

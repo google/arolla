@@ -70,11 +70,12 @@ absl::Status ValidateStructSlots(
 template <typename T>
 class StructInputLoader final : public InputLoader<T> {
  public:
-  static absl::StatusOr<InputLoaderPtr<T>> Create(
+  static absl::StatusOr<std::unique_ptr<InputLoader<T>>> Create(
       absl::flat_hash_map<std::string, TypedSlot> struct_slots) {
     RETURN_IF_ERROR(
         struct_io_impl::ValidateStructSlots(struct_slots, sizeof(T)));
-    return InputLoaderPtr<T>(new StructInputLoader(std::move(struct_slots)));
+    return std::unique_ptr<InputLoader<T>>(
+        new StructInputLoader(std::move(struct_slots)));
   }
 
   const QType* absl_nullable GetQTypeOf(absl::string_view name) const final {

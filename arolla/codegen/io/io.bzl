@@ -654,7 +654,7 @@ def input_loader(
           Typically contains at least dependency for the input class
       sharding: configuration for sharding resulting InputLoader.
           In case `sharding.shard_count` is not 0, additional function
-          `{loader_name}_Shards` returning `std::vector<::arolla::InputLoaderPtr<T>>`
+          `{loader_name}_Shards` returning `std::vector<std::unique_ptr<::arolla::InputLoader<T>>>`
           will be created. The main function will return `ChainInputLoader` merging all shards.
           Sharding is useful for compilation optimization for enormously big loaders,
           customization of `ChainInputLoader` (e.g., for multithreading), or
@@ -812,7 +812,7 @@ def input_loader_set(
               Standard headers must include <>, e.g., <tuple>.
           - sharding: configuration for sharding resulting input loaders.
               In case `sharding.shard_count` is not 0, for each input loaded an additional function
-              `{loader_name}_Shards` returning `std::vector<::arolla::InputLoaderPtr<T>>`
+              `{loader_name}_Shards` returning `std::vector<std::unique_ptr<::arolla::InputLoader<T>>>`
               will be created. The main function will return `ChainInputLoader` merging all shards.
               Sharding is useful for compilation optimization for enormously big loaders,
               customization of `ChainInputLoader` (e.g., for multithreading), or
@@ -1000,7 +1000,7 @@ def wildcard_input_loaders(
     Library contains `len(loader_name2accessor)` unary functions with
     names corresponding to `loader_name2accessor.keys()`.
     Function signature is:
-    absl::StatusOr<::arolla::InputLoaderPtr<{input_cls}>>
+    absl::StatusOr<std::unique_ptr<::arolla::InputLoader<{input_cls}>>>
     {loader_name}(absl::Span<const std::string> keys);
 
     Args:

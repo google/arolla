@@ -16,6 +16,7 @@
 #define AROLLA_IO_PROTO_TESTING_BENCHMARK_UTIL_H_
 
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 #include "benchmark/benchmark.h"
@@ -37,7 +38,7 @@ namespace benchmark {
 // Uses the given InputLoader to load fields x0, x1... x9 of
 // proto/test.proto into scalar slots of a FrameLayout for a benchmark test.
 template <class T>
-void LoadProtoIntoScalars(const InputLoaderPtr<T>& input_loader,
+void LoadProtoIntoScalars(const std::unique_ptr<InputLoader<T>>& input_loader,
                           ::benchmark::State& state) {
   using oint = ::arolla::OptionalValue<int>;
 
@@ -98,7 +99,7 @@ void WriteScalarsIntoProto(
 // x0, x1... x9 of proto/test.proto into scalar slots of a FrameLayout
 // for a benchmark test.
 void LoadNestedDepth4ProtoIntoScalars(
-    const InputLoaderPtr<::testing_namespace::Root>& input_loader,
+    const std::unique_ptr<InputLoader<::testing_namespace::Root>>& input_loader,
     ::benchmark::State& state);
 
 // Uses the given InputLoader to load fields under
@@ -106,7 +107,7 @@ void LoadNestedDepth4ProtoIntoScalars(
 // x0, x1... x9 of proto/test.proto into scalar slots of a FrameLayout
 // for a benchmark test.
 void LoadNestedWithExtensionProtoIntoScalars(
-    const InputLoaderPtr<::testing_namespace::Root>& input_loader,
+    const std::unique_ptr<InputLoader<::testing_namespace::Root>>& input_loader,
     ::benchmark::State& state);
 
 // Uses the given InputLoader to load fields under
@@ -114,8 +115,8 @@ void LoadNestedWithExtensionProtoIntoScalars(
 // x0, x1... x9 of proto/test.proto into DenseArray slots of a FrameLayout
 // for a benchmark test.
 void LoadNestedWithExtensionProtoIntoArrays(
-    const InputLoaderPtr<absl::Span<const ::testing_namespace::Root>>&
-        input_loader,
+    const std::unique_ptr<
+        InputLoader<absl::Span<const ::testing_namespace::Root>>>& input_loader,
     size_t batch_size, size_t sparsity_percent, ::benchmark::State& state,
     RawBufferFactory* buffer_factory = GetHeapBufferFactory());
 
@@ -123,7 +124,8 @@ void LoadNestedWithExtensionProtoIntoArrays(
 // proto/test.proto into array slots of a FrameLayout for a benchmark test.
 template <class Array, class T>
 void LoadProtoIntoArrays(
-    const InputLoaderPtr<T>& input_loader, ::benchmark::State& state,
+    const std::unique_ptr<InputLoader<T>>& input_loader,
+    ::benchmark::State& state,
     RawBufferFactory* buffer_factory = GetHeapBufferFactory()) {
   FrameLayout::Builder layout_builder;
   auto ys_slot = layout_builder.AddSlot<Array>();

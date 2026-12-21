@@ -15,6 +15,7 @@
 #ifndef AROLLA_IO_TYPED_VALUES_INPUT_LOADER_H_
 #define AROLLA_IO_TYPED_VALUES_INPUT_LOADER_H_
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,7 +31,8 @@ namespace arolla {
 // the size of `args`. If InputLoader is bound partially (no slots for some of
 // the inputs), it still expects Span with all inputs, but the non-requested
 // inputs will not be copied to the context.
-InputLoaderPtr<absl::Span<const TypedRef>> CreateTypedRefsInputLoader(
+std::unique_ptr<InputLoader<absl::Span<const TypedRef>>>
+CreateTypedRefsInputLoader(
     const std::vector<std::pair<std::string, QTypePtr>>& args);
 
 }  // namespace arolla

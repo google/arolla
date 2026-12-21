@@ -64,7 +64,6 @@ using ::absl_testing::StatusIs;
 using ::arolla::CompiledExpr;
 using ::arolla::EvaluationOptions;
 using ::arolla::GetQType;
-using ::arolla::InputLoaderPtr;
 using ::arolla::SlotListener;
 using ::arolla::expr::CallOp;
 using ::arolla::expr::ExprNodePtr;
