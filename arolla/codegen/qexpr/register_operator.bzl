@@ -242,7 +242,7 @@ def _generate_operators_lib(
         ]),
         alwayslink = 1,
         tags = tags,
-        **kwargs
+        **kwargs,
     )
 
 def operator_libraries(
@@ -341,12 +341,13 @@ def operator_libraries(
             operator_add_metadata
     """
 
-    # Disable debug information generation for the generated code. Explicit
-    # -g* specification in copts overrides this.
+    # Disable debug information generation and hide inline symbols in the
+    # generated code. Explicit -g* or -fvisibility* options in copts override
+    # these defaults.
     kwargs["copts"] = select({
         arolla_repo_dep("//arolla/codegen/qexpr:include_operators_debug_info_enabled"): ["-g1"],
         "//conditions:default": ["-g0"],
-    }) + kwargs.get("copts", [])
+    }) + ["-fvisibility-inlines-hidden"] + kwargs.get("copts", [])
 
     overload_groups = dict()
     for op in overloads:
@@ -370,7 +371,7 @@ def operator_libraries(
             # libraries are still tested if a unit tests depends on them
             # directly (e.g. see testing/ directory).
             tags = tags + ["notap"],
-            **kwargs
+            **kwargs,
         )
 
     group_libs = []
@@ -386,7 +387,7 @@ def operator_libraries(
             # libraries are still tested if a unit tests depends on them
             # directly (e.g. see testing/ directory).
             tags = tags + ["notap"],
-            **kwargs
+            **kwargs,
         )
 
     _generate_metadata_lib(name, operator_name, overloads, **kwargs)
@@ -395,7 +396,7 @@ def operator_libraries(
         deps = group_libs,
         alwayslink = 1,
         tags = tags,
-        **kwargs
+        **kwargs,
     )
 
 def _generate_metadata_lib(name, op_name, overloads, **kwargs):
@@ -449,7 +450,7 @@ def _generate_metadata_lib(name, op_name, overloads, **kwargs):
             arolla_repo_dep("//arolla/util"),
         ]),
         alwayslink = 1,
-        **kwargs
+        **kwargs,
     )
 
 def operator_family(
@@ -470,6 +471,8 @@ def operator_family(
         deps: build rules that include hdrs.
         **kwargs: other arguments to forward to the generated cc_library rule.
     """
+
+    kwargs["copts"] = ["-fvisibility-inlines-hidden"] + kwargs.get("copts", [])
 
     cc_file = name + ".cc"
     cc_file_rule = cc_file.replace(".", "_")
@@ -495,7 +498,7 @@ def operator_family(
             arolla_repo_dep("//arolla/util"),
         ]),
         alwayslink = 1,
-        **kwargs
+        **kwargs,
     )
 
     metadata_cc_file = name + "_metadata.cc"
@@ -522,7 +525,7 @@ def operator_family(
             arolla_repo_dep("//arolla/util"),
         ]),
         alwayslink = 1,
-        **kwargs
+        **kwargs,
     )
 
 def operator_overload_list(
