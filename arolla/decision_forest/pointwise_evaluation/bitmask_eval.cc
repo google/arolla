@@ -15,10 +15,10 @@
 #include "arolla/decision_forest/pointwise_evaluation/bitmask_eval.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -50,8 +50,15 @@ void ApplyMaskForRange(Iter from, Iter to,
   }
 }
 
-constexpr size_t kBatchTile = 8;
+constexpr size_t kBatchTile = 16;
 constexpr size_t kMinBatchTile = 4;
+
+template <typename TreeMask>
+struct alignas(64) TileMasks {
+  TreeMask v[kBatchTile];
+  TreeMask& operator[](size_t i) { return v[i]; }
+  const TreeMask* data() const { return v; }
+};
 
 // A present non-NaN feature value paired with its row index inside a tile.
 struct TileRowValue {
@@ -66,7 +73,7 @@ template <typename Compare, typename TreeMask>
 size_t CollectSortedTileValues(FrameLayout::Slot<OptionalValue<float>> slot,
                                absl::Span<const FramePtr> tile, Compare cmp,
                                TileRowValue (&items)[kBatchTile],
-                               TreeMask (&lane_mask)[kBatchTile]) {
+                               TileMasks<TreeMask>& lane_mask) {
   size_t valid_count = 0;
   const size_t num_rows = std::min(tile.size(), kBatchTile);
   for (size_t row = 0; row < num_rows; ++row) {
@@ -87,26 +94,50 @@ size_t CollectSortedTileValues(FrameLayout::Slot<OptionalValue<float>> slot,
 template <typename Iter, typename TreeMask>
 void ApplyMaskForRangeSingleLane(
     Iter metas, size_t from, size_t to,
-    absl::FixedArray<std::array<TreeMask, kBatchTile>>& tree_masks,
-    size_t row) {
-  std::array<TreeMask, kBatchTile>* base = tree_masks.data();
+    absl::FixedArray<TileMasks<TreeMask>>& tree_masks, size_t row) {
+  TileMasks<TreeMask>* base = tree_masks.data();
   for (size_t i = from; i < to; ++i) {
     auto [mask, tree_id] = metas[i].GetFieldsWithMinimalLoadInstructions();
     base[tree_id][row] |= mask;
   }
 }
 
+template <typename TreeMask>
+struct SimdVec;
+
+template <>
+struct SimdVec<uint32_t> {
+  using Type = uint32_t __attribute__((vector_size(32)));
+};
+
+template <>
+struct SimdVec<uint64_t> {
+  using Type = uint64_t __attribute__((vector_size(32)));
+};
+
 // Applies split masks in [from, to) across all tile lanes enabled in lane_mask.
-template <typename Iter, typename TreeMask>
+template <size_t kActiveLanes = kBatchTile, typename Iter, typename TreeMask>
 void ApplyMaskForRangeAllLanes(
     Iter metas, size_t from, size_t to,
-    absl::FixedArray<std::array<TreeMask, kBatchTile>>& tree_masks,
-    const TreeMask (&lane_mask)[kBatchTile]) {
-  std::array<TreeMask, kBatchTile>* base = tree_masks.data();
+    absl::FixedArray<TileMasks<TreeMask>>& tree_masks,
+    const TileMasks<TreeMask>& lane_mask) {
+  if (from == to) return;
+  using Vec = typename SimdVec<TreeMask>::Type;
+  constexpr size_t kLanes = sizeof(Vec) / sizeof(TreeMask);
+  constexpr size_t kVecs = kActiveLanes / kLanes;
+  TileMasks<TreeMask>* base = tree_masks.data();
+  Vec lm[kVecs];
+  std::memcpy(lm, lane_mask.v, sizeof(lm));
   for (size_t i = from; i < to; ++i) {
-    auto [mask, tree_id] = metas[i].GetFieldsWithMinimalLoadInstructions();
-    for (size_t r = 0; r < kBatchTile; ++r) {
-      base[tree_id][r] |= mask & lane_mask[r];
+    const TreeMask mask = metas[i].mask;
+    Vec m;
+    for (size_t j = 0; j < kLanes; ++j) m[j] = mask;
+    TreeMask* dst = base[metas[i].tree_id].v;
+    for (size_t v = 0; v < kVecs; ++v) {
+      Vec cur;
+      std::memcpy(&cur, dst + v * kLanes, sizeof(Vec));
+      cur |= m & lm[v];
+      std::memcpy(dst + v * kLanes, &cur, sizeof(Vec));
     }
   }
 }
@@ -115,12 +146,11 @@ void ApplyMaskForRangeAllLanes(
 // cursor across distinct groups so the inner loop needs no threshold loads or
 // float comparisons.
 template <typename Compare, typename TreeMask, typename Splits>
-void ProcessSplitsBatch(
-    const Splits& splits, absl::Span<const FramePtr> tile,
-    absl::FixedArray<std::array<TreeMask, kBatchTile>>& tree_masks,
-    Compare cmp) {
+void ProcessSplitsBatch(const Splits& splits, absl::Span<const FramePtr> tile,
+                        absl::FixedArray<TileMasks<TreeMask>>& tree_masks,
+                        Compare cmp) {
   TileRowValue items[kBatchTile];
-  TreeMask lane_mask[kBatchTile] = {};
+  TileMasks<TreeMask> lane_mask = {};
   const size_t valid_count =
       CollectSortedTileValues(splits.slot, tile, cmp, items, lane_mask);
   const auto metas = splits.metas.begin();
@@ -128,6 +158,7 @@ void ProcessSplitsBatch(
   for (size_t k = 0, prev = 0; k < valid_count && prev < num_splits;) {
     const size_t group_start = k;
     const float value = items[k].value;
+    ++k;
     while (k < valid_count && items[k].value == value) ++k;
     const size_t end = std::upper_bound(splits.thresholds.begin() + prev,
                                         splits.thresholds.end(), value, cmp) -
@@ -135,6 +166,8 @@ void ProcessSplitsBatch(
     if (valid_count - group_start == 1) {
       ApplyMaskForRangeSingleLane(metas, prev, end, tree_masks,
                                   items[group_start].row);
+    } else if (tile.size() <= 8) {
+      ApplyMaskForRangeAllLanes<8>(metas, prev, end, tree_masks, lane_mask);
     } else {
       ApplyMaskForRangeAllLanes(metas, prev, end, tree_masks, lane_mask);
     }
@@ -149,18 +182,19 @@ template <typename TreeMask, typename TreeMeta, typename LeafFn>
 void AccumulateTreeRangeBatch(
     std::pair<int, int> range, const std::vector<TreeMeta>& trees_metadata,
     const std::vector<float>& adjustments,
-    const absl::FixedArray<std::array<TreeMask, kBatchTile>>& tree_masks,
-    LeafFn leaf_fn, double (&out)[kBatchTile]) {
+    const absl::FixedArray<TileMasks<TreeMask>>& tree_masks, LeafFn leaf_fn,
+    size_t num_rows, double (&out)[kBatchTile]) {
   if (range.first == range.second) return;
   const auto trees_meta = trees_metadata.begin();
   const auto adj_begin = adjustments.begin();
-  const std::array<TreeMask, kBatchTile>* base = tree_masks.data();
+  const TileMasks<TreeMask>* base = tree_masks.data();
   double acc0[kBatchTile] = {};
   double acc1[kBatchTile] = {};
+  const size_t active = num_rows <= 8 ? 8 : kBatchTile;
   auto step = [&](int tree_id, double (&acc)[kBatchTile]) {
     const auto adj = adj_begin + trees_meta[tree_id].adjustments_offset;
     const TreeMask* masks = base[tree_id].data();
-    for (size_t r = 0; r < kBatchTile; ++r) {
+    for (size_t r = 0; r < active; ++r) {
       acc[r] += adj[leaf_fn(masks[r])];
     }
   };
@@ -170,7 +204,7 @@ void AccumulateTreeRangeBatch(
     step(tree_id++, acc0);
     step(tree_id++, acc1);
   }
-  for (size_t r = 0; r < kBatchTile; ++r) out[r] += acc0[r] + acc1[r];
+  for (size_t r = 0; r < active; ++r) out[r] += acc0[r] + acc1[r];
 }
 
 }  // namespace
@@ -338,8 +372,7 @@ void BitmaskEvalImpl<TreeMask>::IncrementalEvalBatch(
     for (FramePtr ctx : ctxs) IncrementalEval(ctx, ctx);
     return;
   }
-  absl::FixedArray<std::array<TreeMask, kBatchTile>> tree_masks(
-      trees_metadata_.size());
+  absl::FixedArray<TileMasks<TreeMask>> tree_masks(trees_metadata_.size());
   size_t offset = 0;
   for (; offset + kMinBatchTile <= ctxs.size(); offset += kBatchTile) {
     const absl::Span<const FramePtr> tile =
@@ -359,10 +392,10 @@ void BitmaskEvalImpl<TreeMask>::IncrementalEvalBatch(
             DCHECK_NE(~mask, 0);
             return FindLSBSetNonZero(~mask);
           },
-          sum);
+          tile.size(), sum);
       AccumulateTreeRangeBatch(
           group.oblivious_tree_range, trees_metadata_, adjustments_, tree_masks,
-          [](TreeMask mask) { return mask; }, sum);
+          [](TreeMask mask) { return mask; }, tile.size(), sum);
       for (size_t r = 0; r < tile.size(); ++r) {
         *tile[r].GetMutable(group.output_slot) += sum[r];
       }
